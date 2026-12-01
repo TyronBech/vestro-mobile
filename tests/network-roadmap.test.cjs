@@ -1,0 +1,149 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { test } = require('node:test');
+const React = require('react');
+const ts = require('typescript');
+
+function loadModule(relativePath, imports = {}) {
+  const filename = path.resolve(__dirname, '..', relativePath);
+  const { outputText } = ts.transpileModule(readFileSync(filename, 'utf8'), {
+    fileName: filename,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  });
+  const module = { exports: {} };
+  const requireModule = (name) => Object.hasOwn(imports, name) ? imports[name] : require(name);
+  new Function('require', 'module', 'exports', outputText)(requireModule, module, module.exports);
+  return module.exports;
+}
+
+const { indexNetwork, getNetworkPath, usesDarkNetworkLogoTile } = loadModule('src/utils/network-roadmap.ts');
+
+const payroll = { id: 'payroll', parentId: null };
+const bills = { id: 'bills', parentId: payroll.id };
+const utilities = { id: 'utilities', parentId: bills.id };
+const savings = { id: 'savings', parentId: bills.id };
+const wallet = { id: 'wallet', parentId: bills.id };
+const buffer = { id: 'buffer', parentId: utilities.id };
+const otherSource = { id: 'other-source', parentId: null };
+const detached = { id: 'detached', parentId: 'unavailable' };
+
+test('opens a single source and exposes only the focused node’s direct recipients', () => {
+  const roadmap = indexNetwork([payroll, bills, utilities, savings, wallet, buffer]);
+
+  assert.deepEqual(getNetworkPath(roadmap, []), [payroll]);
+  assert.deepEqual(roadmap.childrenByParent.get(payroll.id), [bills]);
+  assert.deepEqual(getNetworkPath(roadmap, [payroll.id, bills.id]), [payroll, bills]);
+  assert.deepEqual(roadmap.childrenByParent.get(bills.id), [utilities, savings, wallet]);
+  assert.deepEqual(getNetworkPath(roadmap, [buffer.id]), [payroll, bills, utilities, buffer]);
+  assert.equal(roadmap.childrenByParent.has(buffer.id), false);
+});
+
+test('shows the picker for multiple sources and keeps detached nodes selectable', () => {
+  const roadmap = indexNetwork([payroll, detached, otherSource, bills]);
+
+  assert.deepEqual(roadmap.sources, [payroll, otherSource, detached]);
+  assert.deepEqual(getNetworkPath(roadmap, []), []);
+  assert.deepEqual(getNetworkPath(roadmap, [detached.id]), [detached]);
+  assert.deepEqual(getNetworkPath(indexNetwork([detached]), []), []);
+});
+
+test('recovers to the nearest surviving ancestor or the entry view after refresh', () => {
+  const previousPath = [payroll.id, bills.id, utilities.id, buffer.id];
+
+  assert.deepEqual(getNetworkPath(indexNetwork([payroll, bills, otherSource]), previousPath), [payroll, bills]);
+  assert.deepEqual(getNetworkPath(indexNetwork([otherSource, detached]), previousPath), []);
+  assert.deepEqual(getNetworkPath(indexNetwork([otherSource]), previousPath), [otherSource]);
+  assert.deepEqual(getNetworkPath(indexNetwork([]), previousPath), []);
+  assert.deepEqual(getNetworkPath(indexNetwork([payroll, utilities, otherSource]), previousPath), [utilities]);
+});
+
+test('uses dark logo tiles for white Maya and GoTyme wordmarks', () => {
+  for (const bank of ['Maya', 'Maya Bank', 'GoTyme', ' GoTyme Bank ', 'Go Tyme']) {
+    assert.equal(usesDarkNetworkLogoTile(bank), true, bank);
+  }
+  for (const bank of ['BPI', 'GCash', 'Maya Savings Club', undefined]) {
+    assert.equal(usesDarkNetworkLogoTile(bank), false, bank);
+  }
+});
+
+test('an older refresh cannot reopen the focused recipient after deletion', async () => {
+  const requests = [];
+  const deleted = [];
+  const state = [];
+  const refs = [];
+  let stateIndex;
+  let refIndex;
+
+  const { default: NetworkScreen } = loadModule('app/(tabs)/network.tsx', {
+    react: {
+      ...React,
+      useEffect() {},
+      useRef(initial) {
+        const index = refIndex++;
+        return refs[index] ??= { current: initial };
+      },
+      useState(initial) {
+        const index = stateIndex++;
+        if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
+        return [state[index], (value) => {
+          state[index] = typeof value === 'function' ? value(state[index]) : value;
+        }];
+      },
+    },
+    'react-native': {
+      View: 'View', Text: 'Text', ScrollView: 'ScrollView', RefreshControl: 'RefreshControl',
+      ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: (styles) => styles },
+    },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    'lucide-react-native': { ArrowDown: 'ArrowDown' },
+    'expo-haptics': { notificationAsync: async () => {}, NotificationFeedbackType: {} },
+    '../../constants/colors': { Colors: {} },
+    '../../src/components/network-node-card': { NetworkNodeCard: 'NetworkNodeCard' },
+    '../../src/services/api/endpoints/core-networks': {
+      fetchCoreNetworks: () => new Promise((resolve) => requests.push(resolve)),
+      deleteCoreNetwork: async (id) => {
+        deleted.push(id);
+        return { ok: true };
+      },
+    },
+    '../../src/services/api/endpoints/macro-assets': {
+      fetchMacroAssets: async () => ({ ok: true, value: [] }),
+    },
+    '../../src/store/auth-store': { useAuthStore: () => ({ isSessionLocked: false }) },
+    '../../src/store/toast-store': { useToastStore: () => ({ show() {} }) },
+    '../../src/store/ui-store': { useUIStore: () => ({ openCoreNetworkModal() {} }) },
+    '../../src/utils/network-roadmap': { getNetworkPath, indexNetwork },
+  });
+
+  function render() {
+    stateIndex = 0;
+    refIndex = 0;
+    return NetworkScreen().props.children;
+  }
+  function cards(element = render()) {
+    if (!React.isValidElement(element)) return [];
+    if (element.type === 'NetworkNodeCard') return [element.props];
+    return React.Children.toArray(element.props.children).flatMap(cards);
+  }
+
+  const onRefresh = render().props.refreshControl.props.onRefresh;
+  const initialLoad = onRefresh();
+  requests.shift()({ ok: true, value: [payroll, bills] });
+  await initialLoad;
+  assert.deepEqual(cards().map(({ node }) => node.id), [payroll.id, bills.id]);
+  cards()[1].onOpen();
+  assert.deepEqual(cards().map(({ node }) => node.id), [bills.id]);
+
+  const olderRefresh = onRefresh();
+  const deleting = cards()[0].onDelete(bills.id);
+  const olderResponse = requests.shift();
+  await new Promise(setImmediate);
+  requests.shift()({ ok: true, value: [payroll] });
+  await deleting;
+  olderResponse({ ok: true, value: [payroll, bills] });
+  await olderRefresh;
+
+  assert.deepEqual(deleted, [bills.id]);
+  assert.deepEqual(cards().map(({ node }) => node.id), [payroll.id]);
+});
