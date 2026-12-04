@@ -73,13 +73,16 @@ export interface AuthState {
 
 }
 
-export interface NetWorthDataPoint {
+interface MonthlyAnalyticsPeriod {
   month: string;
+  period?: string; // YYYY-MM
+}
+
+export interface NetWorthDataPoint extends MonthlyAnalyticsPeriod {
   balance: number; // in cents
 }
 
-export interface CashFlowDataPoint {
-  month: string;
+export interface CashFlowDataPoint extends MonthlyAnalyticsPeriod {
   inflow: number; // in cents
   outflow: number; // in cents
 }
@@ -117,8 +120,7 @@ export interface AnalyticsData {
   sweepTrend: SweepDataPoint[];
 }
 
-export interface SweepDataPoint {
-  month: string;
+export interface SweepDataPoint extends MonthlyAnalyticsPeriod {
   amount: number; // in cents
 }
 
