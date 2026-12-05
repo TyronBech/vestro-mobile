@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -37,14 +36,15 @@ function NetworkBreadcrumb({
   return (
     <View style={styles.navigation}>
       {(parent || canPickSource) && (
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel={parent ? `Back to ${parent.name}` : "Back to all sources"}
           onPress={() => onNavigate(path.slice(0, -1))}
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+          style={styles.backButton}
         >
           <ArrowLeft size={20} color={Colors.textPrimary} accessible={false} />
-        </Pressable>
+        </TouchableOpacity>
       )}
       <ScrollView
         ref={scrollRef}
@@ -61,14 +61,15 @@ function NetworkBreadcrumb({
                 {node.name}
               </Text>
             ) : (
-              <Pressable
+              <TouchableOpacity
+                activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityLabel={`Go to ${node.name}`}
                 onPress={() => onNavigate(path.slice(0, index + 1))}
-                style={({ pressed }) => [styles.crumbButton, pressed && styles.pressed]}
+                style={styles.crumbButton}
               >
                 <Text style={styles.crumbText} numberOfLines={1}>{node.name}</Text>
-              </Pressable>
+              </TouchableOpacity>
             )}
           </Fragment>
         ))}
@@ -263,7 +264,7 @@ export default function NetworkScreen() {
 }
 
 const styles = StyleSheet.create({
-  roadmap: { gap: 8 },
+  roadmap: { gap: 12 },
   cards: { gap: 12 },
   navigation: { flexDirection: "row", alignItems: "center", gap: 4 },
   backButton: {
@@ -279,9 +280,8 @@ const styles = StyleSheet.create({
   crumbButton: { minWidth: 44, minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   crumbText: { maxWidth: 180, color: Colors.textSecondary, fontSize: 13, fontWeight: "600" },
   currentCrumb: { color: Colors.textPrimary, fontWeight: "800", paddingHorizontal: 8 },
-  pressed: { backgroundColor: Colors.borderLight },
-  handoff: { flexDirection: "row", alignItems: "center", gap: 8, marginLeft: 16, marginTop: 8 },
+  handoff: { flexDirection: "row", alignItems: "center", gap: 8, marginLeft: 16, marginTop: 4 },
   sectionTitle: { color: Colors.textPrimary, fontSize: 16, fontWeight: "800" },
-  endOfRoute: { color: Colors.textSecondary, fontSize: 13, marginTop: 8, marginLeft: 16 },
+  endOfRoute: { color: Colors.textSecondary, fontSize: 13, marginTop: 4, marginLeft: 16 },
   emptyNodeCard: { minHeight: 280 },
 });

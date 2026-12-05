@@ -67,6 +67,42 @@ test('uses dark logo tiles for white Maya and GoTyme wordmarks', () => {
   }
 });
 
+test('network cards keep their content inset and action targets with NativeWind', () => {
+  const { NetworkNodeCard } = loadModule('src/components/network-node-card.tsx', {
+    'react-native': {
+      Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
+      TouchableOpacity: 'TouchableOpacity', StyleSheet: { create: (styles) => styles },
+    },
+    'lucide-react-native': { ChevronRight: 'ChevronRight', Landmark: 'Landmark' },
+    '../../constants/colors': loadModule('constants/colors.ts'),
+    '../utils/network-roadmap': { usesDarkNetworkLogoTile },
+  });
+
+  const node = { ...bills, name: 'Rent Vault', type: 'RENT', percentage: 0.3, balance: 2500000 };
+  const actions = [];
+  const card = NetworkNodeCard({
+    node,
+    onOpen: () => actions.push(['open']),
+    onEdit: (editedNode) => actions.push(['edit', editedNode]),
+    onDelete: (id) => actions.push(['delete', id]),
+  });
+  const [body, footer] = React.Children.toArray(card.props.children);
+  const [edit, remove] = React.Children.toArray(footer.props.children);
+
+  // NativeWind collects style objects before rendering. It drops style callbacks.
+  const nativeWindStyle = (style) => Object.assign({}, ...[style].flat(Infinity));
+  assert.ok(nativeWindStyle(body.props.style).padding >= 12, 'card content needs a visible inset');
+  for (const button of [edit, remove]) {
+    const style = nativeWindStyle(button.props.style);
+    assert.ok(style.minHeight >= 44 && style.minWidth >= 44, 'card actions need a usable touch target');
+  }
+
+  body.props.onPress();
+  edit.props.onPress();
+  remove.props.onPress();
+  assert.deepEqual(actions, [['open'], ['edit', node], ['delete', node.id]]);
+});
+
 test('an older refresh cannot reopen the focused recipient after deletion', async () => {
   const requests = [];
   const deleted = [];
