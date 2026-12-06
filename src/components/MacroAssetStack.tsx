@@ -203,13 +203,14 @@ function StackCard({
 
 interface Props {
   assets: MacroAsset[];
+  cardWidth: number;
   showBalance: boolean;
   cardholderName?: string | null;
 }
 
-export function MacroAssetStack({ assets, showBalance, cardholderName }: Props) {
+export function MacroAssetStack({ assets, cardWidth, showBalance, cardholderName }: Props) {
   const { width: screenWidth, fontScale } = useWindowDimensions();
-  const cardHeight = bankCardHeight('standard', fontScale);
+  const cardHeight = bankCardHeight('standard', cardWidth, fontScale);
   // React state — used only for GestureDetector binding (non-critical timing)
   const [topIndex, setTopIndex] = useState(0);
 
@@ -231,8 +232,7 @@ export function MacroAssetStack({ assets, showBalance, cardholderName }: Props) 
 
   const panGesture = useMemo(() => {
     const cardCount = assets.length;
-    const cardWidth = screenWidth - 48;
-    const swipeThreshold = screenWidth * 0.25;
+    const swipeThreshold = cardWidth * 0.25;
     const hitSlopX = -Math.round((cardWidth - 120) / 2);
     const hitSlopY = -Math.round((cardHeight - 120) / 2);
 
@@ -364,7 +364,7 @@ export function MacroAssetStack({ assets, showBalance, cardholderName }: Props) 
           translateY.value = withTiming(0, { duration: 200, easing: SMOOTH_EASING });
         }
       });
-  }, [assets.length, syncReactState, screenWidth, cardHeight]);
+  }, [assets.length, syncReactState, screenWidth, cardWidth, cardHeight]);
 
   if (!assets || assets.length === 0) {
     return null;
