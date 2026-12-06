@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { ChevronRight, Landmark } from "lucide-react-native";
 import { Colors } from "../../constants/colors";
 import type { CoreNetwork, MacroAsset } from "../types";
@@ -51,56 +51,68 @@ export function NetworkNodeCard({
   onEdit,
   onDelete,
 }: NetworkNodeCardProps) {
-  const bankName = asset?.bankName;
+  const bankName = asset?.bankName || "Bank unavailable";
   const details = (
-    <View style={styles.details}>
+    <>
       <View style={styles.identity}>
         <BankLogoTile key={asset?.iconUrl ?? ""} asset={asset} />
-        <Text style={styles.bankName}>{bankName || "Bank unavailable"}</Text>
+        <Text accessibilityLabel={`${node.name}, ${bankName}`} style={styles.title}>{node.name}</Text>
+        {onOpen && <ChevronRight size={20} color={Colors.textSecondary} accessible={false} />}
       </View>
-      <Text style={styles.title}>{node.name}</Text>
-      {node.description ? <Text style={styles.secondary}>{node.description}</Text> : null}
-      {node.type ? <Text style={styles.secondary}>{node.type.replace(/_/g, " ")}</Text> : null}
-      {detached ? <Text style={styles.secondary}>Parent unavailable</Text> : null}
+      {(node.type || node.description || detached) && (
+        <View style={styles.metadata}>
+          {node.type ? <Text style={styles.type}>{node.type.replace(/_/g, " ")}</Text> : null}
+          {node.description ? <Text style={styles.secondary}>{node.description}</Text> : null}
+          {detached ? <Text style={styles.secondary}>Parent unavailable</Text> : null}
+        </View>
+      )}
       <View style={styles.figures}>
-        <Text style={styles.allocation}>{node.percentage}% of original inflow</Text>
-        <Text style={styles.secondary}>Balance {pesoFormat.format(node.balance / 100)}</Text>
+        <View style={[styles.figure, styles.allocationFigure]}>
+          <Text style={[styles.figureValue, styles.allocationValue]}>{node.percentage}%</Text>
+          <Text style={styles.secondary}>of original inflow</Text>
+        </View>
+        <View style={[styles.figure, styles.balanceFigure]}>
+          <Text style={styles.figureValue}>{pesoFormat.format(node.balance / 100)}</Text>
+          <Text style={styles.secondary}>Balance</Text>
+        </View>
       </View>
-    </View>
+    </>
   );
 
   return (
     <View style={[styles.card, focused && styles.focusedCard]}>
       {onOpen ? (
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.72}
           accessibilityRole="button"
-          accessibilityHint="Opens this bank’s route"
+          accessibilityHint="Opens this route"
           onPress={onOpen}
-          style={({ pressed }) => [styles.body, pressed && styles.pressed]}
+          style={styles.body}
         >
           {details}
-          <ChevronRight size={20} color={Colors.textSecondary} accessible={false} />
-        </Pressable>
+        </TouchableOpacity>
       ) : (
         <View style={styles.body}>{details}</View>
       )}
       <View style={styles.actions}>
-        <Pressable
+        <TouchableOpacity
+          activeOpacity={0.6}
           accessibilityRole="button"
           accessibilityLabel={`Edit ${node.name}`}
           onPress={() => onEdit(node)}
-          style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+          style={styles.actionButton}
         >
           <Text style={styles.actionText}>Edit</Text>
-        </Pressable>
-        <Pressable
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.6}
           accessibilityRole="button"
           accessibilityLabel={`Delete ${node.name}`}
           onPress={() => onDelete(node.id)}
-          style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}
+          style={styles.actionButton}
         >
           <Text style={[styles.actionText, styles.deleteText]}>Delete</Text>
-        </Pressable>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -108,53 +120,57 @@ export function NetworkNodeCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: Colors.backgroundLight,
+    backgroundColor: Colors.white,
     borderColor: Colors.border,
     borderWidth: 1,
     borderRadius: 16,
     overflow: "hidden",
   },
-  focusedCard: {
-    backgroundColor: Colors.white,
-    borderColor: Colors.actionPrimaryDark,
-  },
+  focusedCard: { borderColor: Colors.actionPrimaryDark },
   body: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     padding: 16,
-    minHeight: 44,
+    gap: 12,
   },
-  details: { flex: 1, minWidth: 0, gap: 4 },
-  identity: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 4 },
+  identity: { flexDirection: "row", alignItems: "center", gap: 12 },
   logoTile: {
-    width: 88,
-    height: 36,
+    width: 64,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Colors.white,
-    borderColor: Colors.border,
+    backgroundColor: Colors.backgroundLight,
+    borderColor: Colors.borderLight,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 10,
   },
   darkLogoTile: { backgroundColor: Colors.backgroundDark, borderColor: Colors.backgroundDark },
-  logo: { width: 72, height: 22 },
-  bankName: { color: Colors.textSecondary, fontSize: 13, fontWeight: "600", flexShrink: 1 },
-  title: { color: Colors.textPrimary, fontSize: 18, fontWeight: "800" },
-  secondary: { color: Colors.textSecondary, fontSize: 13, flexShrink: 1 },
-  figures: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginTop: 6 },
-  allocation: { color: Colors.actionPrimaryDark, fontSize: 14, fontWeight: "700", flexShrink: 1 },
+  logo: { width: 52, height: 24 },
+  title: { flex: 1, minWidth: 0, color: Colors.textPrimary, fontSize: 18, fontWeight: "800" },
+  metadata: { gap: 4 },
+  type: { color: Colors.textSecondary, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 },
+  secondary: { color: Colors.textSecondary, fontSize: 13 },
+  figures: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: Colors.backgroundLight,
+  },
+  figure: { flexGrow: 1, flexShrink: 1, gap: 2 },
+  allocationFigure: { flexBasis: 100 },
+  balanceFigure: { flexBasis: 124 },
+  figureValue: { color: Colors.textPrimary, fontSize: 16, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  allocationValue: { color: Colors.actionPrimaryDark },
   actions: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "flex-end",
     gap: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
     borderTopWidth: 1,
-    borderTopColor: Colors.border,
+    borderTopColor: Colors.borderLight,
   },
-  actionButton: { minWidth: 44, minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
-  actionText: { color: Colors.textSecondary, fontSize: 13, fontWeight: "700" },
+  actionButton: { minWidth: 64, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  actionText: { color: Colors.textPrimary, fontSize: 14, fontWeight: "700" },
   deleteText: { color: Colors.actionPrimaryDark },
-  pressed: { backgroundColor: Colors.borderLight },
 });

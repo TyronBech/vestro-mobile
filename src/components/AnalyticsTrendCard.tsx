@@ -1,13 +1,16 @@
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { BarChart, LineChart } from 'react-native-gifted-charts';
+import { BarChart, CurveType, LineChart } from 'react-native-gifted-charts';
 import { Colors } from '../../constants/colors';
 import {
   formatTrendCurrency,
   formatTrendPeriod,
+  getCashflowMetricWidth,
+  getTrendLineScale,
   getTrendPeriodIndex,
   getTrendSelectionIndex,
+  type TrendAmounts,
 } from '../utils/analytics-trends';
 
 const charts = {
@@ -17,7 +20,8 @@ const charts = {
 } as const;
 
 const axisLabelWidth = 51;
-const axisFormatter = new Intl.NumberFormat('en-PH', { notation: 'compact', maximumFractionDigits: 1 });
+const compactAxisFormatter = new Intl.NumberFormat('en-PH', { notation: 'compact', maximumFractionDigits: 1 });
+const decimalAxisFormatter = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 });
 const chartAxes = {
   height: 152,
   noOfSections: 3,
@@ -29,15 +33,18 @@ const chartAxes = {
   yAxisTextStyle: { color: Colors.textSecondary, fontSize: 11 },
   showFractionalValues: true,
   roundToDigits: 2,
-  formatYLabel: (label: string) => `₱${axisFormatter.format(Number(label))}`,
+  formatYLabel: (label: string) => {
+    const amount = Number(label);
+    const absolute = Math.abs(amount);
+    const formatter = absolute >= 1000 ? compactAxisFormatter : decimalAxisFormatter;
+    return `${amount < 0 ? '-' : ''}₱${formatter.format(absolute)}`;
+  },
   disableScroll: true,
 };
 
-interface TrendPoint {
+interface TrendPoint extends TrendAmounts {
   month: string;
   period?: string;
-  primaryCents: number;
-  outflowCents?: number;
 }
 
 interface AnalyticsTrendCardProps {
@@ -58,7 +65,12 @@ export function AnalyticsTrendCard({ kind, points }: AnalyticsTrendCardProps) {
   const barWidth = Math.min(26, monthWidth * 0.58);
   const isCashflow = kind === 'cashflow';
   const isSweep = kind === 'sweep';
-  const cashflowColumns = isCashflow && width >= 245 && fontScale <= 1.3;
+  const lineScale = useMemo(() => getTrendLineScale(points, chartAxes.noOfSections), [points]);
+  const cashflowMetricWidth = useMemo(
+    () => isCashflow ? getCashflowMetricWidth(points, fontScale) : undefined,
+    [isCashflow, points, fontScale],
+  );
+  const lineHeight = chartAxes.height * lineScale.noOfSections / (lineScale.noOfSections + lineScale.noOfSectionsBelowXAxis);
 
   const selectIndex = useCallback((index: number) => {
     if (index >= 0 && index < periodKeys.length) setSelectedPeriod(periodKeys[index]);
@@ -147,7 +159,7 @@ export function AnalyticsTrendCard({ kind, points }: AnalyticsTrendCardProps) {
         <Text style={styles.period}>{selectedDate}</Text>
         <View style={styles.metrics}>
           {details.map(({ label, cents, color: metricColor }, index) => (
-            <View key={label} style={[styles.metric, cashflowColumns && index < 2 && styles.metricColumn]}>
+            <View key={label} style={[styles.metric, isCashflow && { flexBasis: cashflowMetricWidth, flexGrow: 1 }]}>
               <View style={styles.metricLabel}>
                 {isCashflow && index < 2 && (
                   <View style={styles.legendMark}>
@@ -155,9 +167,15 @@ export function AnalyticsTrendCard({ kind, points }: AnalyticsTrendCardProps) {
                     {index === 1 && <View style={[styles.legendSegment, { backgroundColor: metricColor }]} />}
                   </View>
                 )}
-                <Text style={styles.secondary}>{label}</Text>
+                <Text style={[styles.secondary, styles.metricLabelText]}>{label}</Text>
               </View>
-              <Text style={isCashflow ? styles.cashflowAmount : styles.amount}>{formatTrendCurrency(cents)}</Text>
+              <Text
+                style={isCashflow ? styles.cashflowAmount : styles.amount}
+                numberOfLines={isCashflow ? 1 : undefined}
+                adjustsFontSizeToFit={isCashflow}
+              >
+                {formatTrendCurrency(cents)}
+              </Text>
             </View>
           ))}
         </View>
@@ -182,9 +200,13 @@ export function AnalyticsTrendCard({ kind, points }: AnalyticsTrendCardProps) {
               ) : (
                 <LineChart
                   {...chartAxes}
+                  {...lineScale}
+                  height={lineHeight}
                   data={primaryData}
                   data2={outflowData}
                   width={plotWidth}
+                  xAxisLength={plotWidth}
+                  rulesLength={plotWidth}
                   spacing={monthWidth}
                   initialSpacing={monthWidth / 2}
                   endSpacing={monthWidth / 2}
@@ -195,6 +217,8 @@ export function AnalyticsTrendCard({ kind, points }: AnalyticsTrendCardProps) {
                   dataPointsRadius={5}
                   strokeDashArray2={[6, 4]}
                   thickness={2.5}
+                  curved
+                  curveType={CurveType.QUADRATIC}
                   areaChart={!isCashflow}
                   startFillColor={color}
                   endFillColor={color}
@@ -238,10 +262,10 @@ const styles = StyleSheet.create({
   title: { color: Colors.textPrimary, fontSize: 17, fontWeight: '700' },
   details: { backgroundColor: Colors.backgroundLight, borderRadius: 12, padding: 12, gap: 6, minHeight: 72 },
   period: { color: Colors.textPrimary, fontSize: 13, fontWeight: '700' },
-  metrics: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
-  metric: { gap: 2, flexBasis: '100%' },
-  metricColumn: { flexBasis: '50%', paddingRight: 8 },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  metric: { gap: 2, flexBasis: '100%', minWidth: 0, maxWidth: '100%' },
   metricLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  metricLabelText: { flexShrink: 1 },
   legendMark: { width: 14, flexDirection: 'row', gap: 3 },
   legendSegment: { flex: 1, height: 2, borderRadius: 1 },
   amount: { color: Colors.textPrimary, fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] },

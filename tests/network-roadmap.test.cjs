@@ -67,6 +67,67 @@ test('uses dark logo tiles for white Maya and GoTyme wordmarks', () => {
   }
 });
 
+function loadNetworkNodeCard() {
+  return loadModule('src/components/network-node-card.tsx', {
+    'react-native': {
+      Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
+      TouchableOpacity: 'TouchableOpacity', StyleSheet: { create: (styles) => styles },
+    },
+    'lucide-react-native': { ChevronRight: 'ChevronRight', Landmark: 'Landmark' },
+    '../../constants/colors': loadModule('constants/colors.ts'),
+    '../utils/network-roadmap': { usesDarkNetworkLogoTile },
+  }).NetworkNodeCard;
+}
+
+test('network cards keep their content inset and action targets with NativeWind', () => {
+  const NetworkNodeCard = loadNetworkNodeCard();
+  const node = { ...bills, name: 'Rent Vault', type: 'RENT', percentage: 0.3, balance: 2500000 };
+  const actions = [];
+  const card = NetworkNodeCard({
+    node,
+    onOpen: () => actions.push(['open']),
+    onEdit: (editedNode) => actions.push(['edit', editedNode]),
+    onDelete: (id) => actions.push(['delete', id]),
+  });
+  const [body, footer] = React.Children.toArray(card.props.children);
+  const [edit, remove] = React.Children.toArray(footer.props.children);
+
+  // NativeWind collects style objects before rendering. It drops style callbacks.
+  const nativeWindStyle = (style) => Object.assign({}, ...[style].flat(Infinity));
+  assert.ok(nativeWindStyle(body.props.style).padding >= 12, 'card content needs a visible inset');
+  for (const button of [edit, remove]) {
+    const style = nativeWindStyle(button.props.style);
+    assert.ok(style.minHeight >= 44 && style.minWidth >= 44, 'card actions need a usable touch target');
+  }
+
+  body.props.onPress();
+  edit.props.onPress();
+  remove.props.onPress();
+  assert.deepEqual(actions, [['open'], ['edit', node], ['delete', node.id]]);
+});
+
+test('uses only the route name as the visible card title and retains the bank name for accessibility', () => {
+  const NetworkNodeCard = loadNetworkNodeCard();
+  const node = { ...bills, name: 'Rent Vault', type: 'RENT', percentage: 0.3, balance: 2500000 };
+  const bankName = 'Bank of the Philippine Islands';
+
+  function textElements(element) {
+    if (!React.isValidElement(element)) return [];
+    if (element.type === 'Text') return [element.props];
+    return React.Children.toArray(element.props.children).flatMap(textElements);
+  }
+
+  for (const asset of [{ bankName, iconUrl: 'https://example.com/bank.png' }, { bankName, iconUrl: null }, undefined]) {
+    const card = NetworkNodeCard({ node, asset, onEdit() {}, onDelete() {} });
+    const text = textElements(card);
+    assert.ok(!text.some(({ children }) => children === bankName || children === 'Bank unavailable'));
+    assert.equal(
+      text.find(({ children }) => children === node.name)?.accessibilityLabel,
+      `${node.name}, ${asset?.bankName ?? 'Bank unavailable'}`,
+    );
+  }
+});
+
 test('an older refresh cannot reopen the focused recipient after deletion', async () => {
   const requests = [];
   const deleted = [];
