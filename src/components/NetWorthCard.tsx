@@ -15,6 +15,7 @@ import { bankCardHeight, createBankCardTheme } from './bank-card-theme';
 
 interface Props {
   balance: string;
+  cardWidth: number;
   showBalance: boolean;
   cardholderName?: string | null;
   cardBrand: 'VISA' | 'MASTERCARD';
@@ -24,6 +25,7 @@ interface Props {
 
 export function NetWorthCard({
   balance,
+  cardWidth,
   showBalance,
   cardholderName,
   cardBrand,
@@ -40,7 +42,7 @@ export function NetWorthCard({
   }), []);
 
   return (
-    <View style={[styles.card, { height: bankCardHeight('standard', fontScale) }]}>
+    <View style={[styles.card, { height: bankCardHeight('standard', cardWidth, fontScale) }]}>
       <BankCardSurface theme={theme}>
         <View style={cardStyles.header}>
           <BankCardIdentity name="VESTRO" detail="Personal finance" vestro />

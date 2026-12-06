@@ -244,13 +244,14 @@ function StackCard({
 
 interface Props {
   cards: CreditCard[];
+  cardWidth: number;
   showBalance: boolean;
   cardholderName?: string | null;
 }
 
-export function CreditCardStack({ cards, showBalance, cardholderName }: Props) {
+export function CreditCardStack({ cards, cardWidth, showBalance, cardholderName }: Props) {
   const { width: screenWidth, fontScale } = useWindowDimensions();
-  const cardHeight = bankCardHeight('credit', fontScale);
+  const cardHeight = bankCardHeight('credit', cardWidth, fontScale);
   const [topIndex, setTopIndex] = useState(0);
 
   const translateX = useSharedValue(0);
@@ -271,8 +272,7 @@ export function CreditCardStack({ cards, showBalance, cardholderName }: Props) {
 
   const panGesture = useMemo(() => {
     const cardCount = cards.length;
-    const cardWidth = screenWidth - 48;
-    const swipeThreshold = screenWidth * 0.25;
+    const swipeThreshold = cardWidth * 0.25;
     const hitSlopX = -Math.round((cardWidth - 120) / 2);
     const hitSlopY = -Math.round((cardHeight - 120) / 2);
 
@@ -404,7 +404,7 @@ export function CreditCardStack({ cards, showBalance, cardholderName }: Props) {
           });
         }
       });
-  }, [cards.length, syncReactState, screenWidth, cardHeight]);
+  }, [cards.length, syncReactState, screenWidth, cardWidth, cardHeight]);
 
   if (!cards || cards.length === 0) {
     return null;

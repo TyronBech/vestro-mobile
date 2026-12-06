@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   ScrollView,
   RefreshControl,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,8 +15,7 @@ import { useAuthStore } from "../../src/store/auth-store";
 import { SECURE_STORE_KEYS, SECURE_STORE_OPTIONS } from "../../src/services/api/config";
 import { apiClient } from "../../src/services/api/client";
 import { Colors } from "../../constants/colors";
-import { Sizes } from "../../constants/sizes";
-import { Bell, Activity, ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react-native";
+import { Bell, Activity, Plus } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { fetchMacroAssets, MacroAsset } from "../../src/services/api/endpoints/macro-assets";
 import { MacroAssetStack } from "../../src/components/MacroAssetStack";
@@ -24,15 +24,19 @@ import { useUIStore } from "../../src/store/ui-store";
 import { fetchCreditCards, CreditCard } from "../../src/services/api/endpoints/credit-cards";
 import { CreditCardStack } from "../../src/components/CreditCardStack";
 import { NetWorthCard } from "../../src/components/NetWorthCard";
+import { bankCardWidth } from "../../src/components/bank-card-theme";
+import { LatestActivityRow } from "../../src/components/LatestActivityRow";
 import { fetchNotifications } from "../../src/services/api/endpoints/notification";
 import FlatModal from "../../src/components/flat-modal";
 import { LuxuryWishlistWidget } from "../../src/components/LuxuryWishlistWidget";
 
-
+const HOME_PADDING = 24;
 
 export default function HomeTabScreen() {
   const { user, refreshProfile, isSessionLocked, isAuthenticated } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const cardWidth = bankCardWidth(width - insets.left - insets.right - HOME_PADDING * 2);
   const router = useRouter();
   const [connectionStatus, setConnectionStatus] = useState<
     "checking" | "connected" | "disconnected"
@@ -217,9 +221,9 @@ export default function HomeTabScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: Colors.background, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+    <View style={{ flex: 1, backgroundColor: Colors.background, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, padding: 24, paddingBottom: 64 }}
+        contentContainerStyle={{ flexGrow: 1, padding: HOME_PADDING, paddingBottom: 64 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -260,56 +264,59 @@ export default function HomeTabScreen() {
           </TouchableOpacity>
         </View>
 
-        <NetWorthCard
-          balance={formatCurrency(balanceCents, user.currency)}
-          showBalance={showBalance}
-          cardholderName={user.name}
-          cardBrand={netWorthCardBrand}
-          onToggleBalance={toggleBalanceVisibility}
-          onToggleBrand={toggleCardBrand}
-        />
+        <View style={{ width: cardWidth, alignSelf: "center" }}>
+          <NetWorthCard
+            balance={formatCurrency(balanceCents, user.currency)}
+            cardWidth={cardWidth}
+            showBalance={showBalance}
+            cardholderName={user.name}
+            cardBrand={netWorthCardBrand}
+            onToggleBalance={toggleBalanceVisibility}
+            onToggleBrand={toggleCardBrand}
+          />
 
-        {/* Macro Assets Stack or Empty State */}
-        {macroAssets.length === 0 ? (
-          <TouchableOpacity
-            onPress={() => router.push('/(tabs)/network')}
-            className="border-2 border-dashed border-border rounded-2xl p-6 bg-backgroundLight/50 items-center justify-center mb-6"
-            style={{ height: 200 }}
-          >
-            <View className="w-12 h-12 rounded-full bg-backgroundDark/5 items-center justify-center mb-3">
-              <Plus size={24} stroke={Colors.textPrimary} strokeWidth={3} />
-            </View>
-            <Text className="text-sm font-black text-textPrimary uppercase tracking-wider text-center">
-              Create Bank Bucket (Macro Asset)
-            </Text>
-            <Text className="text-xs font-bold text-textSecondary text-center leading-relaxed mt-1 max-w-[280px]">
-              Add bank buckets like BPI, GCash, or Maya to track your funds and establish your routing network.
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <MacroAssetStack assets={displayAssets} showBalance={showBalance} cardholderName={user.name} />
-        )}
+          {/* Macro Assets Stack or Empty State */}
+          {macroAssets.length === 0 ? (
+            <TouchableOpacity
+              onPress={() => router.push('/(tabs)/network')}
+              className="border-2 border-dashed border-border rounded-2xl p-6 bg-backgroundLight/50 items-center justify-center mb-6"
+              style={{ minHeight: 200 }}
+            >
+              <View className="w-12 h-12 rounded-full bg-backgroundDark/5 items-center justify-center mb-3">
+                <Plus size={24} stroke={Colors.textPrimary} strokeWidth={3} />
+              </View>
+              <Text className="text-sm font-black text-textPrimary uppercase tracking-wider text-center">
+                Create Bank Bucket (Macro Asset)
+              </Text>
+              <Text className="text-xs font-bold text-textSecondary text-center leading-relaxed mt-1 max-w-[280px]">
+                Add bank buckets like BPI, GCash, or Maya to track your funds and establish your routing network.
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <MacroAssetStack assets={displayAssets} cardWidth={cardWidth} showBalance={showBalance} cardholderName={user.name} />
+          )}
 
-        {/* Credit Card Stack Section */}
-        {creditCards.length === 0 ? (
-          <TouchableOpacity
-            onPress={() => useUIStore.getState().openCreditCardModal()}
-            className="border-2 border-dashed border-border rounded-2xl p-6 bg-backgroundLight/50 items-center justify-center mb-6"
-            style={{ height: 210 }}
-          >
-            <View className="w-12 h-12 rounded-full bg-backgroundDark/5 items-center justify-center mb-3">
-              <Plus size={24} stroke={Colors.textPrimary} strokeWidth={3} />
-            </View>
-            <Text className="text-sm font-black text-textPrimary uppercase tracking-wider text-center">
-              Add Credit Card
-            </Text>
-            <Text className="text-xs font-bold text-textSecondary text-center leading-relaxed mt-1 max-w-[280px]">
-              Set up your credit cards to manage unbilled limits, cutoff alerts, and automated cash buffers.
-            </Text>
-          </TouchableOpacity>
-        ) : (
-          <CreditCardStack cards={creditCards} showBalance={showBalance} cardholderName={user.name} />
-        )}
+          {/* Credit Card Stack Section */}
+          {creditCards.length === 0 ? (
+            <TouchableOpacity
+              onPress={() => useUIStore.getState().openCreditCardModal()}
+              className="border-2 border-dashed border-border rounded-2xl p-6 bg-backgroundLight/50 items-center justify-center mb-6"
+              style={{ minHeight: 210 }}
+            >
+              <View className="w-12 h-12 rounded-full bg-backgroundDark/5 items-center justify-center mb-3">
+                <Plus size={24} stroke={Colors.textPrimary} strokeWidth={3} />
+              </View>
+              <Text className="text-sm font-black text-textPrimary uppercase tracking-wider text-center">
+                Add Credit Card
+              </Text>
+              <Text className="text-xs font-bold text-textSecondary text-center leading-relaxed mt-1 max-w-[280px]">
+                Set up your credit cards to manage unbilled limits, cutoff alerts, and automated cash buffers.
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <CreditCardStack cards={creditCards} cardWidth={cardWidth} showBalance={showBalance} cardholderName={user.name} />
+          )}
+        </View>
 
         {/* Luxury Wishlist Widget */}
         <LuxuryWishlistWidget onOpenAddModal={() => router.push('/luxury-checklist')} />
@@ -339,34 +346,14 @@ export default function HomeTabScreen() {
                 </Text>
               </View>
             ) : (
-              displayCashFlows.map((flow, index) => {
-                const isInflow = flow.type === 'INFLOW';
-                return (
-                  <View key={flow.id} className={`flex-row items-center justify-between ${index > 0 ? 'border-t border-gray-100 pt-4 mt-4' : ''}`}>
-                    <View className="flex-row items-center flex-1 pr-4">
-                      <View className={`w-10 h-10 rounded-xl items-center justify-center ${isInflow ? 'bg-emerald-50' : 'bg-red-50'}`}>
-                        {isInflow ? (
-                          <ArrowDownLeft size={Sizes.iconSmall} stroke={Colors.successAlt} strokeWidth={Sizes.strokeMedium} />
-                        ) : (
-                          <ArrowUpRight size={Sizes.iconSmall} stroke={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />
-                        )}
-                      </View>
-                      <View className="ml-3 flex-1">
-                        <Text className="text-textPrimary font-semibold text-sm" numberOfLines={1}>
-                          {flow.notes || (isInflow ? 'Inflow' : 'Outflow')}
-                        </Text>
-                        <Text className="text-gray-400 text-[10px] uppercase tracking-wider mt-0.5" numberOfLines={1}>
-                          {flow.coreNetwork?.name || 'Vestro Network'}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <Text className={`font-bold tracking-wider text-sm ${isInflow ? 'text-emerald-600' : 'text-actionPrimary'}`}>
-                      {isInflow ? '+' : '-'}{formatCurrency(flow.amount)}
-                    </Text>
-                  </View>
-                );
-              })
+              displayCashFlows.map((flow, index) => (
+                <LatestActivityRow
+                  key={flow.id}
+                  flow={flow}
+                  amount={formatCurrency(flow.amount)}
+                  showDivider={index > 0}
+                />
+              ))
             )}
           </View>
         </View>
@@ -400,7 +387,6 @@ export default function HomeTabScreen() {
             }
 
             return filteredFlows.map((flow, index) => {
-              const isInflow = flow.type === 'INFLOW';
               const flowDate = new Date(flow.createdAt);
               const formattedDate = flowDate.toLocaleDateString("en-PH", {
                 month: "short",
@@ -409,35 +395,13 @@ export default function HomeTabScreen() {
               });
 
               return (
-                <View key={flow.id} className={`flex-row items-center justify-between ${index > 0 ? 'border-t border-gray-100 pt-4 mt-4' : ''}`}>
-                  <View className="flex-row items-center flex-1 pr-4">
-                    <View className={`w-10 h-10 rounded-xl items-center justify-center ${isInflow ? 'bg-emerald-50' : 'bg-red-50'}`}>
-                      {isInflow ? (
-                        <ArrowDownLeft size={Sizes.iconSmall} stroke={Colors.successAlt} strokeWidth={Sizes.strokeMedium} />
-                      ) : (
-                        <ArrowUpRight size={Sizes.iconSmall} stroke={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />
-                      )}
-                    </View>
-                    <View className="ml-3 flex-1">
-                      <Text className="text-textPrimary font-semibold text-sm" numberOfLines={1}>
-                        {flow.notes || (isInflow ? 'Inflow' : 'Outflow')}
-                      </Text>
-                      <View className="flex-row items-center mt-0.5">
-                        <Text className="text-gray-400 text-[9px] uppercase tracking-wider" numberOfLines={1}>
-                          {flow.coreNetwork?.name || 'Vestro Network'}
-                        </Text>
-                        <Text className="text-gray-300 text-[9px] mx-1">•</Text>
-                        <Text className="text-gray-400 text-[9px] uppercase tracking-wider" numberOfLines={1}>
-                          {formattedDate}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <Text className={`font-bold tracking-wider text-sm ${isInflow ? 'text-emerald-600' : 'text-actionPrimary'}`}>
-                    {isInflow ? '+' : '-'}{formatCurrency(flow.amount)}
-                  </Text>
-                </View>
+                <LatestActivityRow
+                  key={flow.id}
+                  flow={flow}
+                  amount={formatCurrency(flow.amount)}
+                  date={formattedDate}
+                  showDivider={index > 0}
+                />
               );
             });
           })()}

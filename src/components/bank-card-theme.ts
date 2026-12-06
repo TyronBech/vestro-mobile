@@ -47,8 +47,14 @@ export function createBankCardTheme(
   };
 }
 
-export function bankCardHeight(kind: 'standard' | 'credit', fontScale = 1): number {
-  const base = kind === 'credit' ? 244 : 212;
+export function bankCardWidth(availableWidth: number): number {
+  return Math.max(0, Math.min(availableWidth, 360));
+}
+
+export function bankCardHeight(kind: 'standard' | 'credit', cardWidth: number, fontScale = 1): number {
+  // Give the credit card's additional details and both cards' text room on narrow screens.
+  const proportionalHeight = cardWidth / 1.6;
+  const base = kind === 'credit' ? Math.max(244, proportionalHeight + 32) : Math.max(200, proportionalHeight);
   const textHeight = kind === 'credit' ? 170 : 140;
   return Math.round(base + Math.max(0, fontScale - 1) * textHeight);
 }
