@@ -51,15 +51,12 @@ export function NetworkNodeCard({
   onEdit,
   onDelete,
 }: NetworkNodeCardProps) {
-  const bankName = asset?.bankName;
+  const bankName = asset?.bankName || "Bank unavailable";
   const details = (
     <>
       <View style={styles.identity}>
         <BankLogoTile key={asset?.iconUrl ?? ""} asset={asset} />
-        <View style={styles.heading}>
-          <Text style={styles.bankName}>{bankName || "Bank unavailable"}</Text>
-          <Text style={styles.title}>{node.name}</Text>
-        </View>
+        <Text accessibilityLabel={`${node.name}, ${bankName}`} style={styles.title}>{node.name}</Text>
         {onOpen && <ChevronRight size={20} color={Colors.textSecondary} accessible={false} />}
       </View>
       {(node.type || node.description || detached) && (
@@ -135,7 +132,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   identity: { flexDirection: "row", alignItems: "center", gap: 12 },
-  heading: { flex: 1, minWidth: 0, gap: 2 },
   logoTile: {
     width: 64,
     height: 40,
@@ -148,8 +144,7 @@ const styles = StyleSheet.create({
   },
   darkLogoTile: { backgroundColor: Colors.backgroundDark, borderColor: Colors.backgroundDark },
   logo: { width: 52, height: 24 },
-  bankName: { color: Colors.textSecondary, fontSize: 13, fontWeight: "600" },
-  title: { color: Colors.textPrimary, fontSize: 18, fontWeight: "800" },
+  title: { flex: 1, minWidth: 0, color: Colors.textPrimary, fontSize: 18, fontWeight: "800" },
   metadata: { gap: 4 },
   type: { color: Colors.textSecondary, fontSize: 12, fontWeight: "700", letterSpacing: 0.5 },
   secondary: { color: Colors.textSecondary, fontSize: 13 },

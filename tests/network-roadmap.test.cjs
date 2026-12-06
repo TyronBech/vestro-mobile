@@ -67,8 +67,8 @@ test('uses dark logo tiles for white Maya and GoTyme wordmarks', () => {
   }
 });
 
-test('network cards keep their content inset and action targets with NativeWind', () => {
-  const { NetworkNodeCard } = loadModule('src/components/network-node-card.tsx', {
+function loadNetworkNodeCard() {
+  return loadModule('src/components/network-node-card.tsx', {
     'react-native': {
       Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
       TouchableOpacity: 'TouchableOpacity', StyleSheet: { create: (styles) => styles },
@@ -76,8 +76,11 @@ test('network cards keep their content inset and action targets with NativeWind'
     'lucide-react-native': { ChevronRight: 'ChevronRight', Landmark: 'Landmark' },
     '../../constants/colors': loadModule('constants/colors.ts'),
     '../utils/network-roadmap': { usesDarkNetworkLogoTile },
-  });
+  }).NetworkNodeCard;
+}
 
+test('network cards keep their content inset and action targets with NativeWind', () => {
+  const NetworkNodeCard = loadNetworkNodeCard();
   const node = { ...bills, name: 'Rent Vault', type: 'RENT', percentage: 0.3, balance: 2500000 };
   const actions = [];
   const card = NetworkNodeCard({
@@ -101,6 +104,28 @@ test('network cards keep their content inset and action targets with NativeWind'
   edit.props.onPress();
   remove.props.onPress();
   assert.deepEqual(actions, [['open'], ['edit', node], ['delete', node.id]]);
+});
+
+test('uses only the route name as the visible card title and retains the bank name for accessibility', () => {
+  const NetworkNodeCard = loadNetworkNodeCard();
+  const node = { ...bills, name: 'Rent Vault', type: 'RENT', percentage: 0.3, balance: 2500000 };
+  const bankName = 'Bank of the Philippine Islands';
+
+  function textElements(element) {
+    if (!React.isValidElement(element)) return [];
+    if (element.type === 'Text') return [element.props];
+    return React.Children.toArray(element.props.children).flatMap(textElements);
+  }
+
+  for (const asset of [{ bankName, iconUrl: 'https://example.com/bank.png' }, { bankName, iconUrl: null }, undefined]) {
+    const card = NetworkNodeCard({ node, asset, onEdit() {}, onDelete() {} });
+    const text = textElements(card);
+    assert.ok(!text.some(({ children }) => children === bankName || children === 'Bank unavailable'));
+    assert.equal(
+      text.find(({ children }) => children === node.name)?.accessibilityLabel,
+      `${node.name}, ${asset?.bankName ?? 'Bank unavailable'}`,
+    );
+  }
 });
 
 test('an older refresh cannot reopen the focused recipient after deletion', async () => {
