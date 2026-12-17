@@ -136,10 +136,7 @@ export default function AnalyticsScreen() {
 
     if (result.ok) {
       toastStore.show("Salary updated successfully!", "success");
-      const refreshed = await fetchAnalyticsData();
-      if (refreshed.ok) {
-        setData(refreshed.value);
-      }
+      useUIStore.getState().triggerBudgetUpdate();
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       toastStore.show("Failed to update salary: " + result.error, "error");
