@@ -672,13 +672,12 @@ export default function ProfileScreen() {
                 {/* Verification Form */}
                 <View className="mb-6">
                   <Text className="text-textSecondary text-xs uppercase tracking-wider font-bold mb-2">
-                    Verify 2FA Token Code
+                    6-digit authenticator code
                   </Text>
                   <TextInput
                     value={totpCode}
                     onChangeText={setTotpCode}
-                    placeholder="Enter the 6-digit code shown in app"
-                    placeholderTextColor={Colors.textMuted}
+                    accessibilityLabel="6-digit authenticator code"
                     maxLength={6}
                     keyboardType="number-pad"
                     className="border border-border rounded-2xl px-4 py-3 text-textPrimary text-sm font-bold tracking-widest text-center bg-backgroundLight"
