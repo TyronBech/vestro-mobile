@@ -546,7 +546,7 @@ export default function LoginScreen() {
                 {/* 2FA input field */}
                 <View className="mb-6">
                   <Text className="text-background/80 text-[10px] font-bold uppercase tracking-wider mb-2 ml-1">
-                    2FA Authenticator Code
+                    6-digit authenticator code
                   </Text>
                   <TextInput
                     value={twoFactorCode}
@@ -554,8 +554,7 @@ export default function LoginScreen() {
                       setTwoFactorCode(text);
                       if (error) clearError();
                     }}
-                    placeholder="Enter 6-digit code"
-                    placeholderTextColor="rgba(253, 254, 254, 0.4)"
+                    accessibilityLabel="6-digit authenticator code"
                     keyboardType="number-pad"
                     maxLength={6}
                     className="bg-transparent border-b-2 border-actionPrimary py-2.5 text-background text-base font-bold tracking-widest text-center"

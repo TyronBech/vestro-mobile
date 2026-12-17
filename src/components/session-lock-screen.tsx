@@ -379,14 +379,13 @@ export default function SessionLockScreen() {
             ) : (
               <View key="2fa-field" className="w-full">
                 <Text className="text-textSecondary text-xs uppercase tracking-wider font-bold mb-2">
-                  2FA Authenticator Code
+                  6-digit authenticator code
                 </Text>
                 <View className="flex-row items-center border border-border rounded-2xl px-4 bg-backgroundLight">
                   <TextInput
                     value={twoFactorCode}
                     onChangeText={setTwoFactorCode}
-                    placeholder="6-digit verification code"
-                    placeholderTextColor={Colors.textMuted}
+                    accessibilityLabel="6-digit authenticator code"
                     keyboardType="number-pad"
                     maxLength={6}
                     className="flex-1 py-3 text-textPrimary text-sm font-bold tracking-widest text-center"
