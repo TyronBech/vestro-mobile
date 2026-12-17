@@ -13,6 +13,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ChevronRight, Plus } from "lucide-rea
 import * as Haptics from "expo-haptics";
 import { Colors } from "../../constants/colors";
 import { NetworkNodeCard } from "../../src/components/network-node-card";
+import { getBudgetConfig } from "../../src/services/api/endpoints/analytics";
 import { deleteCoreNetwork, fetchCoreNetworks } from "../../src/services/api/endpoints/core-networks";
 import { fetchMacroAssets } from "../../src/services/api/endpoints/macro-assets";
 import { useAuthStore } from "../../src/store/auth-store";
@@ -80,7 +81,7 @@ function NetworkBreadcrumb({
 
 export default function NetworkScreen() {
   const insets = useSafeAreaInsets();
-  const { openCoreNetworkModal, networkUpdateTrigger } = useUIStore();
+  const { openCoreNetworkModal, networkUpdateTrigger, budgetUpdateTrigger } = useUIStore();
   const toastStore = useToastStore();
   const { isSessionLocked } = useAuthStore();
   const scrollRef = useRef<ScrollView>(null);
@@ -91,6 +92,7 @@ export default function NetworkScreen() {
   const [roadmap, setRoadmap] = useState(() => indexNetwork([]));
   const [selection, setSelection] = useState<string[]>([]);
   const [assetsMap, setAssetsMap] = useState<Map<string, MacroAsset>>(() => new Map());
+  const [netSalaryCents, setNetSalaryCents] = useState<number | null>(null);
 
   const path = getNetworkPath(roadmap, selection);
   const focusedNode = path[path.length - 1];
@@ -103,11 +105,14 @@ export default function NetworkScreen() {
     if (mode === "refresh") setRefreshing(true);
 
     try {
-      const [assetsRes, networkRes] = await Promise.all([
+      const [assetsRes, networkRes, budgetRes] = await Promise.all([
         fetchMacroAssets(),
         fetchCoreNetworks(),
+        getBudgetConfig(),
       ]);
       if (version !== loadVersion.current) return;
+
+      setNetSalaryCents(budgetRes.ok ? budgetRes.value?.netSalary ?? null : null);
 
       if (assetsRes.ok) {
         setAssetsMap(new Map(assetsRes.value.map((asset) => [asset.id, asset])));
@@ -144,7 +149,7 @@ export default function NetworkScreen() {
     if (isSessionLocked) return;
     loadData();
     return () => { loadVersion.current += 1; };
-  }, [networkUpdateTrigger, isSessionLocked]);
+  }, [networkUpdateTrigger, budgetUpdateTrigger, isSessionLocked]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -170,6 +175,7 @@ export default function NetworkScreen() {
       key={node.id}
       node={node}
       asset={assetsMap.get(node.macroAssetId)}
+      expectedBalanceCents={netSalaryCents === null ? null : Math.round((netSalaryCents * node.percentage) / 100)}
       focused={active}
       detached={node.parentId !== null && !roadmap.nodesById.has(node.parentId)}
       onOpen={active ? undefined : () => navigate([...path, node])}

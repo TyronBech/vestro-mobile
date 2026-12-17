@@ -85,6 +85,7 @@ test('network cards keep their content inset and action targets with NativeWind'
   const actions = [];
   const card = NetworkNodeCard({
     node,
+    expectedBalanceCents: null,
     onOpen: () => actions.push(['open']),
     onEdit: (editedNode) => actions.push(['edit', editedNode]),
     onDelete: (id) => actions.push(['delete', id]),
@@ -118,13 +119,39 @@ test('uses only the route name as the visible card title and retains the bank na
   }
 
   for (const asset of [{ bankName, iconUrl: 'https://example.com/bank.png' }, { bankName, iconUrl: null }, undefined]) {
-    const card = NetworkNodeCard({ node, asset, onEdit() {}, onDelete() {} });
+    const card = NetworkNodeCard({ node, asset, expectedBalanceCents: null, onEdit() {}, onDelete() {} });
     const text = textElements(card);
     assert.ok(!text.some(({ children }) => children === bankName || children === 'Bank unavailable'));
     assert.equal(
       text.find(({ children }) => children === node.name)?.accessibilityLabel,
       `${node.name}, ${asset?.bankName ?? 'Bank unavailable'}`,
     );
+  }
+});
+
+test('configures single-line fitting for all three Network card figures', () => {
+  const NetworkNodeCard = loadNetworkNodeCard();
+  const node = { ...bills, name: 'Rent Vault', percentage: 12.5, balance: -123456789012 };
+  const card = NetworkNodeCard({ node, expectedBalanceCents: 98765432109, onEdit() {}, onDelete() {} });
+  const [body] = React.Children.toArray(card.props.children);
+  const figures = React.Children.toArray(body.props.children.props.children).at(-1);
+  const columns = React.Children.toArray(figures.props.children);
+  const [allocation, balance, expected] = columns.map((column) => React.Children.toArray(column.props.children));
+
+  assert.equal(figures.props.style.flexDirection, 'row');
+  assert.notEqual(figures.props.style.flexWrap, 'wrap');
+  assert.deepEqual([allocation, balance, expected].map((column) => column.map(({ props }) => props.children)), [
+    ['12.5%', 'of original inflow'],
+    ['-₱1,234,567,890.12', 'Balance'],
+    ['₱987,654,321.09', 'Expected balance'],
+  ]);
+  for (const column of columns) {
+    assert.equal(column.props.style.flex, 1);
+    assert.equal(column.props.style.minWidth, 0);
+    for (const { props } of React.Children.toArray(column.props.children)) {
+      assert.equal(props.numberOfLines, 1);
+      assert.equal(props.adjustsFontSizeToFit, true);
+    }
   }
 });
 
@@ -135,6 +162,9 @@ test('an older refresh cannot reopen the focused recipient after deletion', asyn
   const refs = [];
   let stateIndex;
   let refIndex;
+  let netSalary = 4500001;
+  const payrollNode = { ...payroll, percentage: 50 };
+  const billsNode = { ...bills, percentage: 12.5 };
 
   const { default: NetworkScreen } = loadModule('app/(tabs)/network.tsx', {
     react: {
@@ -161,6 +191,9 @@ test('an older refresh cannot reopen the focused recipient after deletion', asyn
     'expo-haptics': { notificationAsync: async () => {}, NotificationFeedbackType: {} },
     '../../constants/colors': { Colors: {} },
     '../../src/components/network-node-card': { NetworkNodeCard: 'NetworkNodeCard' },
+    '../../src/services/api/endpoints/analytics': {
+      getBudgetConfig: async () => ({ ok: true, value: netSalary === null ? null : { netSalary } }),
+    },
     '../../src/services/api/endpoints/core-networks': {
       fetchCoreNetworks: () => new Promise((resolve) => requests.push(resolve)),
       deleteCoreNetwork: async (id) => {
@@ -190,21 +223,24 @@ test('an older refresh cannot reopen the focused recipient after deletion', asyn
 
   const onRefresh = render().props.refreshControl.props.onRefresh;
   const initialLoad = onRefresh();
-  requests.shift()({ ok: true, value: [payroll, bills] });
+  requests.shift()({ ok: true, value: [payrollNode, billsNode] });
   await initialLoad;
   assert.deepEqual(cards().map(({ node }) => node.id), [payroll.id, bills.id]);
+  assert.deepEqual(cards().map(({ expectedBalanceCents }) => expectedBalanceCents), [2250001, 562500]);
   cards()[1].onOpen();
   assert.deepEqual(cards().map(({ node }) => node.id), [bills.id]);
 
   const olderRefresh = onRefresh();
+  netSalary = null;
   const deleting = cards()[0].onDelete(bills.id);
   const olderResponse = requests.shift();
   await new Promise(setImmediate);
-  requests.shift()({ ok: true, value: [payroll] });
+  requests.shift()({ ok: true, value: [payrollNode] });
   await deleting;
-  olderResponse({ ok: true, value: [payroll, bills] });
+  olderResponse({ ok: true, value: [payrollNode, billsNode] });
   await olderRefresh;
 
   assert.deepEqual(deleted, [bills.id]);
   assert.deepEqual(cards().map(({ node }) => node.id), [payroll.id]);
+  assert.equal(cards()[0].expectedBalanceCents, null);
 });

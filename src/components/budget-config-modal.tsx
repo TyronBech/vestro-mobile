@@ -6,9 +6,11 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   ScrollView,
+  StyleSheet,
+  useWindowDimensions,
 } from "react-native";
-import { Sliders, AlertTriangle, Plus, Trash2 } from "lucide-react-native";
-import FlatModal from "./flat-modal";
+import { AlertTriangle, Plus, Sliders, Trash2 } from "lucide-react-native";
+import FlatModal, { flatModalFieldLabelClassName, flatModalInputClassName } from "./flat-modal";
 import * as Haptics from "expo-haptics";
 import { useUIStore } from "../store/ui-store";
 import { useToastStore } from "../store/toast-store";
@@ -24,8 +26,10 @@ import { BudgetConfig } from "../types";
 export default function BudgetConfigModal() {
   const { isBudgetModalOpen, closeBudgetModal, triggerBudgetUpdate } = useUIStore();
   const toastStore = useToastStore();
+  const { fontScale } = useWindowDimensions();
 
   const isSubmittingRef = useRef(false);
+  const formScrollRef = useRef<ScrollView>(null);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -66,6 +70,7 @@ export default function BudgetConfigModal() {
   };
 
   const selectConfig = (cfg: BudgetConfig) => {
+    formScrollRef.current?.scrollTo({ y: 0, animated: false });
     setSelectedConfigId(cfg.id || null);
     setConfigName(cfg.name || "Primary Job");
     setNetSalaryInput((cfg.netSalary / 100).toString());
@@ -76,6 +81,7 @@ export default function BudgetConfigModal() {
   };
 
   const startNewConfig = (count?: number) => {
+    formScrollRef.current?.scrollTo({ y: 0, animated: false });
     const num = count ?? (configs.length + 1);
     setSelectedConfigId(null);
     setConfigName(`Job ${num}`);
@@ -183,234 +189,244 @@ export default function BudgetConfigModal() {
     setSaving(false);
   };
 
+  const allocations = [
+    { label: "Needs", value: needs, onChangeText: setNeeds, placeholder: "50" },
+    { label: "Wants", value: wants, onChangeText: setWants, placeholder: "30" },
+    { label: "Savings", value: savings, onChangeText: setSavings, placeholder: "10" },
+    { label: "Investments", value: investments, onChangeText: setInvestments, placeholder: "10" },
+  ];
+  const columnWidth = { flexBasis: Math.max(104, Math.ceil(100 * fontScale)) };
+  const isEditing = selectedConfigId !== null;
+
   return (
     <FlatModal
       visible={isBudgetModalOpen}
       onClose={closeBudgetModal}
-      title="Budget Configurations"
+      title={isEditing ? "Edit Budget" : "New Budget"}
       headerIcon={<Sliders size={20} color={Colors.actionPrimary} strokeWidth={2.5} />}
+      fitViewport
     >
       {loading ? (
-        <View className="py-10 items-center justify-center">
-          <ActivityIndicator size="large" color={Colors.actionPrimary} />
+        <View style={styles.loading}>
+          <ActivityIndicator size="large" color={Colors.actionPrimary} accessibilityLabel="Loading budgets" />
         </View>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 480 }}>
-          {/* Configuration Selector Pills & Add Budget Button */}
-          <View className="mb-4">
-            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-2">
-              Select or Add Budget
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-              {configs.map((cfg) => {
-                const isSelected = selectedConfigId === cfg.id;
-                return (
-                  <TouchableOpacity
-                    key={cfg.id}
-                    onPress={() => selectConfig(cfg)}
-                    className="mr-2 px-3.5 py-2 rounded-xl border flex-row items-center"
-                    style={{
-                      backgroundColor: isSelected ? Colors.textPrimary : Colors.backgroundLight,
-                      borderColor: isSelected ? Colors.textPrimary : Colors.border,
-                    }}
-                  >
-                    <Text
-                      className="text-xs font-bold"
-                      style={{ color: isSelected ? Colors.background : Colors.textPrimary }}
-                    >
-                      {cfg.name || "Primary Job"}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-
-              {/* Add Budget Button */}
-              <TouchableOpacity
-                onPress={() => startNewConfig()}
-                className="px-3.5 py-2 rounded-xl border flex-row items-center"
-                style={{
-                  backgroundColor: selectedConfigId === null ? Colors.actionPrimary : Colors.backgroundLight,
-                  borderColor: selectedConfigId === null ? Colors.actionPrimary : Colors.actionPrimary,
-                }}
-              >
-                <Plus
-                  size={14}
-                  color={selectedConfigId === null ? Colors.background : Colors.actionPrimary}
-                  style={{ marginRight: 4 }}
-                  strokeWidth={2.5}
-                />
-                <Text
-                  className="text-xs font-black uppercase tracking-wider"
-                  style={{
-                    color: selectedConfigId === null ? Colors.background : Colors.actionPrimary,
-                  }}
-                >
-                  Add Budget
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-
-          {/* Wants Limit Warning Box */}
-          {wantsExceeded && (
-            <View className="border-2 border-warning/30 bg-warning/5 rounded-2xl p-4 mb-4 flex-row items-start">
-              <AlertTriangle size={18} color={Colors.warning} style={{ marginRight: 10, marginTop: 1 }} strokeWidth={2.5} />
-              <View className="flex-1">
-                <Text className="text-[10px] font-black uppercase tracking-wider mb-1" style={{ color: Colors.warning }}>
-                  Financial Literacy Warning
-                </Text>
-                <Text className="text-textSecondary text-[11px] font-bold leading-relaxed">
-                  Setting wants to more than 30% is not a responsible budgeting practice. High discretionary allocations limit your capability to compound savings and secure your financial future.
-                </Text>
+        <>
+          <ScrollView
+            ref={formScrollRef}
+            style={styles.formScroll}
+            contentContainerStyle={styles.formContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {configs.length > 0 && (
+              <View>
+                <Text className={flatModalFieldLabelClassName}>Saved budgets</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                  <View style={styles.budgetOptions}>
+                    {configs.map((config) => {
+                      const isSelected = selectedConfigId === config.id;
+                      const name = config.name || "Primary Job";
+                      return (
+                        <TouchableOpacity
+                          key={config.id}
+                          onPress={() => selectConfig(config)}
+                          disabled={saving}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelected, disabled: saving }}
+                          accessibilityLabel={name}
+                          style={[styles.budgetOption, isSelected && styles.selectedOption]}
+                        >
+                          <Text numberOfLines={1} style={[styles.optionText, isSelected && styles.selectedOptionText]}>
+                            {name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
               </View>
-            </View>
-          )}
+            )}
 
-          {/* Form Fields */}
-          <View className="space-y-3">
-            {/* Job / Config Name */}
             <View>
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
-                Job / Budget Title
-              </Text>
+              <Text className={flatModalFieldLabelClassName}>Budget title</Text>
               <TextInput
+                accessibilityLabel="Budget title"
                 value={configName}
                 onChangeText={setConfigName}
-                placeholder="e.g. Primary Job, Freelance, Side Hustle"
+                editable={!saving}
+                placeholder="e.g. Primary Job"
                 placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                className={flatModalInputClassName}
               />
             </View>
 
-            {/* Monthly Net Salary */}
-            <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
-                Monthly Net Salary (₱)
-              </Text>
+            <View>
+              <Text className={flatModalFieldLabelClassName}>Monthly net salary (₱)</Text>
               <TextInput
+                accessibilityLabel="Monthly net salary in pesos"
                 value={netSalaryInput}
                 onChangeText={setNetSalaryInput}
+                editable={!saving}
                 keyboardType="numeric"
                 placeholder="e.g. 25000"
                 placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                className={flatModalInputClassName}
               />
             </View>
 
-            {/* Needs */}
-            <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
-                Needs Allocation (%)
-              </Text>
-              <TextInput
-                value={needs}
-                onChangeText={setNeeds}
-                keyboardType="numeric"
-                placeholder="e.g. 50"
-                placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
-              />
-            </View>
-
-            {/* Wants */}
-            <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
-                Wants Allocation (%)
-              </Text>
-              <TextInput
-                value={wants}
-                onChangeText={setWants}
-                keyboardType="numeric"
-                placeholder="e.g. 30"
-                placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
-              />
-            </View>
-
-            {/* Savings */}
-            <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
-                Savings Allocation (%)
-              </Text>
-              <TextInput
-                value={savings}
-                onChangeText={setSavings}
-                keyboardType="numeric"
-                placeholder="e.g. 10"
-                placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
-              />
-            </View>
-
-            {/* Investments */}
-            <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
-                Investments Allocation (%)
-              </Text>
-              <TextInput
-                value={investments}
-                onChangeText={setInvestments}
-                keyboardType="numeric"
-                placeholder="e.g. 10"
-                placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
-              />
-            </View>
-          </View>
-
-          {/* Total Allocations Status Check */}
-          <View className="mt-6 pt-4 border-t border-borderLight flex-row justify-between items-center">
-            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary">
-              Status Check
-            </Text>
-            <View className="flex-row items-center">
-              <Text
-                style={{ color: isTotalValid ? Colors.success : Colors.error }}
-                className="text-xs font-black uppercase tracking-wider"
-              >
-                Total: {total.toFixed(0)}% {isTotalValid ? "✓" : "(!)"}
-              </Text>
-            </View>
-          </View>
-
-          {/* Action Buttons */}
-          <View className="mt-6 flex-row items-center space-x-3">
-            {selectedConfigId && configs.length > 1 && (
-              <TouchableOpacity
-                onPress={handleDelete}
-                disabled={saving}
-                className="border border-error/30 bg-error/10 rounded-2xl p-3 mr-2 items-center justify-center"
-              >
-                <Trash2 size={18} color={Colors.error} strokeWidth={2} />
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              onPress={closeBudgetModal}
-              className="flex-1 items-center justify-center border border-border bg-backgroundLight rounded-2xl py-3"
-            >
-              <Text className="text-textSecondary font-black uppercase tracking-widest text-xs">
-                Cancel
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleSave}
-              disabled={saving}
-              className="flex-1 items-center justify-center rounded-2xl py-3 ml-3"
-              style={{ backgroundColor: Colors.actionPrimary }}
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color={Colors.background} />
-              ) : (
-                <Text className="text-background font-black uppercase tracking-widest text-xs">
-                  {selectedConfigId ? "Save Changes" : "Create Budget"}
+            <View style={styles.allocationSection}>
+              <View style={styles.allocationHeader}>
+                <Text accessibilityRole="header" style={styles.label}>Allocations (%)</Text>
+                <Text style={[styles.total, !isTotalValid && styles.invalidTotal]}>
+                  {Number(total.toFixed(2))}% allocated
                 </Text>
+              </View>
+              <View style={styles.allocationFields}>
+                {allocations.map(({ label, value, onChangeText, placeholder }) => (
+                  <View key={label} style={[styles.column, columnWidth]}>
+                    <Text className={flatModalFieldLabelClassName}>{label}</Text>
+                    <TextInput
+                      accessibilityLabel={`${label} allocation in percent`}
+                      value={value}
+                      onChangeText={onChangeText}
+                      editable={!saving}
+                      keyboardType="numeric"
+                      placeholder={placeholder}
+                      placeholderTextColor={Colors.textMuted}
+                      className={flatModalInputClassName}
+                    />
+                  </View>
+                ))}
+              </View>
+              {!isTotalValid && <Text style={styles.invalidTotal}>Allocations must add up to 100%.</Text>}
+              {wantsExceeded && (
+                <View style={styles.warning}>
+                  <AlertTriangle size={16} color={Colors.textPrimary} accessible={false} />
+                  <Text style={styles.warningText}>Wants exceed the suggested allocation of 30%.</Text>
+                </View>
               )}
-            </TouchableOpacity>
+            </View>
+          </ScrollView>
+
+          <View style={styles.footer}>
+            {isEditing && (
+              <View style={styles.secondaryActions}>
+                <TouchableOpacity
+                  onPress={() => startNewConfig()}
+                  disabled={saving}
+                  accessibilityRole="button"
+                  style={styles.secondaryButton}
+                >
+                  <Plus size={16} color={Colors.textPrimary} accessible={false} />
+                  <Text style={styles.secondaryText}>New budget</Text>
+                </TouchableOpacity>
+                {configs.length > 1 && (
+                  <TouchableOpacity
+                    onPress={handleDelete}
+                    disabled={saving}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${configName}`}
+                    style={styles.secondaryButton}
+                  >
+                    <Trash2 size={16} color={Colors.actionPrimaryDark} accessible={false} />
+                    <Text style={[styles.secondaryText, styles.deleteText]}>Delete</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                onPress={closeBudgetModal}
+                accessibilityRole="button"
+                style={[styles.actionButton, styles.column, columnWidth, styles.cancelButton]}
+              >
+                <Text style={styles.actionText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSave}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityState={{ busy: saving, disabled: saving }}
+                style={[styles.actionButton, styles.column, columnWidth, styles.primaryButton]}
+              >
+                {saving && <ActivityIndicator size="small" color={Colors.white} accessible={false} />}
+                <Text style={[styles.actionText, styles.primaryText]}>
+                  {saving ? "Saving…" : isEditing ? "Save changes" : "Add budget"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </ScrollView>
+        </>
       )}
     </FlatModal>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: { minHeight: 112, alignItems: "center", justifyContent: "center" },
+  formScroll: { flexGrow: 0, flexShrink: 1 },
+  formContent: { gap: 12 },
+  label: { color: Colors.textSecondary, fontSize: 10, fontWeight: "900", textTransform: "uppercase", letterSpacing: 1 },
+  budgetOptions: { flexDirection: "row", gap: 8 },
+  budgetOption: {
+    maxWidth: 220,
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    backgroundColor: Colors.backgroundLight,
+  },
+  selectedOption: { backgroundColor: Colors.backgroundDark, borderColor: Colors.backgroundDark },
+  optionText: { color: Colors.textPrimary, fontSize: 12, fontWeight: "700" },
+  selectedOptionText: { color: Colors.white },
+  allocationSection: { gap: 6 },
+  allocationHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    gap: 8,
+  },
+  total: { color: Colors.textSecondary, fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  invalidTotal: { color: Colors.actionPrimaryDark, fontSize: 13 },
+  allocationFields: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  column: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: "100%" },
+  warning: { flexDirection: "row", alignItems: "center", gap: 8 },
+  warningText: { flex: 1, color: Colors.textSecondary, fontSize: 13 },
+  footer: { paddingTop: 12, gap: 4 },
+  secondaryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 8 },
+  secondaryButton: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 4,
+  },
+  secondaryText: { flexShrink: 1, color: Colors.textPrimary, fontSize: 12, fontWeight: "700" },
+  deleteText: { color: Colors.actionPrimaryDark },
+  actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  actionButton: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  cancelButton: { borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.backgroundLight },
+  primaryButton: { backgroundColor: Colors.actionPrimaryDark },
+  actionText: {
+    flexShrink: 1,
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "900",
+    textAlign: "center",
+    textTransform: "uppercase",
+    letterSpacing: 1,
+  },
+  primaryText: { color: Colors.white },
+});

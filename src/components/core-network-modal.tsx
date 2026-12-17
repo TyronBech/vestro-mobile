@@ -14,7 +14,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { ChartNetwork, AlertTriangle } from "lucide-react-native";
-import FlatModal from "./flat-modal";
+import FlatModal, { flatModalFieldLabelClassName, flatModalInputClassName } from "./flat-modal";
 import * as Haptics from "expo-haptics";
 import { useUIStore } from "../store/ui-store";
 import { useToastStore } from "../store/toast-store";
@@ -410,7 +410,7 @@ export default function CoreNetworkModal() {
 
             {/* Node Name */}
             <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <Text className={flatModalFieldLabelClassName}>
                 Node Name *
               </Text>
               <TextInput
@@ -418,13 +418,13 @@ export default function CoreNetworkModal() {
                 onChangeText={setName}
                 placeholder="e.g. Salary Router, Emergency Split"
                 placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                className={flatModalInputClassName}
               />
             </View>
 
             {/* Description */}
             <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <Text className={flatModalFieldLabelClassName}>
                 Description (Optional)
               </Text>
               <TextInput
@@ -432,13 +432,13 @@ export default function CoreNetworkModal() {
                 onChangeText={setDescription}
                 placeholder="e.g. Distributes monthly pay"
                 placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                className={flatModalInputClassName}
               />
             </View>
 
             {/* Percentage Allocation */}
             <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <Text className={flatModalFieldLabelClassName}>
                 Allocation Percentage (0 - 100%) *
               </Text>
               <TextInput
@@ -447,7 +447,7 @@ export default function CoreNetworkModal() {
                 keyboardType="numeric"
                 placeholder="e.g. 50"
                 placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                className={flatModalInputClassName}
               />
             </View>
 

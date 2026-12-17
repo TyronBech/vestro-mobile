@@ -14,7 +14,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { DollarSign, AlertTriangle, ArrowDownLeft, ArrowUpRight } from "lucide-react-native";
-import FlatModal from "./flat-modal";
+import FlatModal, { flatModalFieldLabelClassName, flatModalInputClassName } from "./flat-modal";
 import * as Haptics from "expo-haptics";
 import { useUIStore } from "../store/ui-store";
 import { useToastStore } from "../store/toast-store";
@@ -262,7 +262,7 @@ export default function CashFlowModal() {
 
               {/* Amount */}
               <View className="mt-3">
-                <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                <Text className={flatModalFieldLabelClassName}>
                   Amount (₱) *
                 </Text>
                 <TextInput
@@ -271,7 +271,7 @@ export default function CashFlowModal() {
                   keyboardType="numeric"
                   placeholder="0.00"
                   placeholderTextColor={Colors.textMuted}
-                  className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                  className={flatModalInputClassName}
                 />
               </View>
 
@@ -311,7 +311,7 @@ export default function CashFlowModal() {
 
               {/* Notes */}
               <View className="mt-3">
-                <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                <Text className={flatModalFieldLabelClassName}>
                   Notes / Context (Optional)
                 </Text>
                 <TextInput
@@ -319,7 +319,7 @@ export default function CashFlowModal() {
                   onChangeText={setNotes}
                   placeholder="e.g. Payroll credit or grocery bill"
                   placeholderTextColor={Colors.textMuted}
-                  className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                  className={flatModalInputClassName}
                 />
               </View>
             </View>

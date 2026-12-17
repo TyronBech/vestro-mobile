@@ -32,9 +32,9 @@ export async function getBudgetConfigs(): Promise<Result<BudgetConfig[], string>
 /**
  * Fetch the primary/first budget config.
  */
-export async function getBudgetConfig(): Promise<Result<BudgetConfig, string>> {
+export async function getBudgetConfig(): Promise<Result<BudgetConfig | null, string>> {
   try {
-    const response = await apiClient<{ data: BudgetConfig }>('/budget/primary');
+    const response = await apiClient<{ data: BudgetConfig | null }>('/budget/primary');
     return ok(response.data);
   } catch (error: any) {
     return err(error.message || 'Failed to fetch budget config');

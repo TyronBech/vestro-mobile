@@ -33,6 +33,7 @@ function BankLogoTile({ asset }: { asset?: MacroAsset }) {
 type NetworkNodeCardProps = {
   node: CoreNetwork;
   asset?: MacroAsset;
+  expectedBalanceCents: number | null;
   focused?: boolean;
   detached?: boolean;
   onOpen?: () => void;
@@ -45,6 +46,7 @@ const pesoFormat = new Intl.NumberFormat("en-PH", { style: "currency", currency:
 export function NetworkNodeCard({
   node,
   asset,
+  expectedBalanceCents,
   focused,
   detached,
   onOpen,
@@ -52,6 +54,14 @@ export function NetworkNodeCard({
   onDelete,
 }: NetworkNodeCardProps) {
   const bankName = asset?.bankName || "Bank unavailable";
+  const figures = [
+    { label: "of original inflow", value: `${node.percentage}%`, valueStyle: styles.allocationValue },
+    { label: "Balance", value: pesoFormat.format(node.balance / 100) },
+    {
+      label: "Expected balance",
+      value: expectedBalanceCents === null ? "—" : pesoFormat.format(expectedBalanceCents / 100),
+    },
+  ];
   const details = (
     <>
       <View style={styles.identity}>
@@ -67,14 +77,22 @@ export function NetworkNodeCard({
         </View>
       )}
       <View style={styles.figures}>
-        <View style={[styles.figure, styles.allocationFigure]}>
-          <Text style={[styles.figureValue, styles.allocationValue]}>{node.percentage}%</Text>
-          <Text style={styles.secondary}>of original inflow</Text>
-        </View>
-        <View style={[styles.figure, styles.balanceFigure]}>
-          <Text style={styles.figureValue}>{pesoFormat.format(node.balance / 100)}</Text>
-          <Text style={styles.secondary}>Balance</Text>
-        </View>
+        {figures.map(({ label, value, valueStyle }) => (
+          <View key={label} style={styles.figure}>
+            <Text
+              accessibilityLabel={value === "—" ? "Unavailable" : undefined}
+              style={[styles.figureValue, valueStyle]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.5}
+            >
+              {value}
+            </Text>
+            <Text style={styles.figureLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65}>
+              {label}
+            </Text>
+          </View>
+        ))}
       </View>
     </>
   );
@@ -150,16 +168,15 @@ const styles = StyleSheet.create({
   secondary: { color: Colors.textSecondary, fontSize: 13 },
   figures: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    padding: 12,
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 12,
     borderRadius: 10,
     backgroundColor: Colors.backgroundLight,
   },
-  figure: { flexGrow: 1, flexShrink: 1, gap: 2 },
-  allocationFigure: { flexBasis: 100 },
-  balanceFigure: { flexBasis: 124 },
-  figureValue: { color: Colors.textPrimary, fontSize: 16, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  figure: { flex: 1, minWidth: 0, justifyContent: "space-between", gap: 2 },
+  figureLabel: { color: Colors.textSecondary, fontSize: 11 },
+  figureValue: { color: Colors.textPrimary, fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
   allocationValue: { color: Colors.actionPrimaryDark },
   actions: {
     flexDirection: "row",
