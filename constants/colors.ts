@@ -8,6 +8,7 @@ export const Colors = {
   background: '#fdfefe',
   backgroundDark: '#373737',
   backgroundLight: '#f9f9f9',
+  modalBackdrop: 'rgba(55, 55, 55, 0.4)',
   
   // Text
   textPrimary: '#373737',

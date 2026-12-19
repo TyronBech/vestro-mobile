@@ -39,6 +39,8 @@ export const Strings = {
   resetPasswordTitle: "Password Reset",
   resetPasswordMessage: "A password reset link will be sent to your registered email address.",
   ok: "OK",
+  cancel: "Cancel",
+  close: "Close",
 
   // Landing Screen
   landingSubtitle: "Financial tracker",

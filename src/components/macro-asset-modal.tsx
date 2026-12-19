@@ -17,6 +17,8 @@ import { useToastStore } from "../store/toast-store";
 import { createMacroAsset } from "../services/api/endpoints/macro-assets";
 import { uploadImageToSupabase } from "../utils/upload";
 import { Colors } from "../../constants/colors";
+import { ModalClasses } from "../../constants/design";
+import { Sizes } from "../../constants/sizes";
 import { Strings } from "../../constants/string";
 import { generateUUID } from "../utils/uuid";
 
@@ -168,14 +170,14 @@ export default function MacroAssetModal() {
       visible={isMacroAssetModalOpen}
       onClose={handleClose}
       title="Add Macro Asset"
-      headerIcon={<Landmark size={20} color={Colors.actionPrimary} strokeWidth={2.5} />}
+      headerIcon={<Landmark size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />}
     >
-      <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
-        <View className="space-y-4">
+      <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Sizes.modalFormMaxHeight }}>
+        <View className={ModalClasses.formFields}>
           {/* Bank Name & Card Brand */}
           <View className="flex-row space-x-3 mb-3">
             <View className="flex-1">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <Text className={ModalClasses.fieldLabel}>
                 Bank Name *
               </Text>
               <TextInput
@@ -183,11 +185,11 @@ export default function MacroAssetModal() {
                 onChangeText={setBankName}
                 placeholder="e.g. BPI"
                 placeholderTextColor={Colors.textMuted}
-                className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                className={ModalClasses.input}
               />
             </View>
             <View className="flex-1 ml-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <Text className={ModalClasses.fieldLabel}>
                 Card Brand *
               </Text>
               <View className="flex-row">
@@ -201,8 +203,8 @@ export default function MacroAssetModal() {
                       }}
                       className={`flex-1 items-center justify-center border rounded-xl py-2.5 ${
                         isSelected
-                          ? "border-textPrimary bg-backgroundDark"
-                          : "border-border bg-backgroundLight"
+                          ? ModalClasses.selectedOption
+                          : ModalClasses.unselectedOption
                       } ${idx > 0 ? "ml-2" : ""}`}
                     >
                       <Text
@@ -223,8 +225,8 @@ export default function MacroAssetModal() {
           </View>
 
           {/* Purpose */}
-          <View className="mt-3">
-            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+          <View className={ModalClasses.formField}>
+            <Text className={ModalClasses.fieldLabel}>
               Purpose / Label *
             </Text>
             <TextInput
@@ -232,13 +234,13 @@ export default function MacroAssetModal() {
               onChangeText={setPurpose}
               placeholder="e.g. Emergency Fund, Payroll Catch"
               placeholderTextColor={Colors.textMuted}
-              className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+              className={ModalClasses.input}
             />
           </View>
 
           {/* Initial Balance */}
-          <View className="mt-3">
-            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+          <View className={ModalClasses.formField}>
+            <Text className={ModalClasses.fieldLabel}>
               Initial Balance (₱)
             </Text>
             <TextInput
@@ -247,13 +249,13 @@ export default function MacroAssetModal() {
               keyboardType="numeric"
               placeholder="e.g. 50000"
               placeholderTextColor={Colors.textMuted}
-              className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+              className={ModalClasses.input}
             />
           </View>
 
           {/* Target Goal */}
-          <View className="mt-3">
-            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+          <View className={ModalClasses.formField}>
+            <Text className={ModalClasses.fieldLabel}>
               Target Goal (₱, Optional)
             </Text>
             <TextInput
@@ -262,13 +264,13 @@ export default function MacroAssetModal() {
               keyboardType="numeric"
               placeholder="e.g. 150000"
               placeholderTextColor={Colors.textMuted}
-              className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+              className={ModalClasses.input}
             />
           </View>
 
           {/* Color Code */}
-          <View className="mt-3">
-            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+          <View className={ModalClasses.formField}>
+            <Text className={ModalClasses.fieldLabel}>
               Color Code Hex (Optional)
             </Text>
             <TextInput
@@ -276,13 +278,13 @@ export default function MacroAssetModal() {
               onChangeText={setColorCode}
               placeholder="e.g. #373737"
               placeholderTextColor={Colors.textMuted}
-              className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+              className={ModalClasses.input}
             />
           </View>
 
           {/* Icon Image File Upload */}
-          <View className="mt-3">
-            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+          <View className={ModalClasses.formField}>
+            <Text className={ModalClasses.fieldLabel}>
               Bucket Icon (Optional)
             </Text>
             {imageUri ? (
@@ -318,26 +320,26 @@ export default function MacroAssetModal() {
         </View>
 
         {/* Action Buttons */}
-        <View className="mt-6 flex-row space-x-3">
+        <View className={ModalClasses.actionRow}>
           <TouchableOpacity
             onPress={handleClose}
-            className="flex-1 items-center justify-center border border-border bg-backgroundLight rounded-2xl py-3"
+            className={`flex-1 ${ModalClasses.secondaryButton}`}
           >
-            <Text className="text-textSecondary font-black uppercase tracking-widest text-xs">
-              Cancel
+            <Text className={ModalClasses.secondaryActionLabel}>
+              {Strings.cancel}
             </Text>
           </TouchableOpacity>
           
           <TouchableOpacity
             onPress={handleSave}
             disabled={saving}
-            className="flex-1 items-center justify-center rounded-2xl py-3 ml-3"
+            className={`flex-1 ${ModalClasses.actionButton} ml-3`}
             style={{ backgroundColor: Colors.actionPrimary }}
           >
             {saving ? (
               <ActivityIndicator size="small" color={Colors.background} />
             ) : (
-              <Text className="text-background font-black uppercase tracking-widest text-xs">
+              <Text className={ModalClasses.primaryActionLabel}>
                 Add Asset
               </Text>
             )}
