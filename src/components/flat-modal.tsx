@@ -12,12 +12,12 @@ import {
 } from "react-native";
 import { X } from "lucide-react-native";
 import { Colors } from "../../constants/colors";
+import { ModalClasses } from "../../constants/design";
+import { Sizes } from "../../constants/sizes";
+import { Strings } from "../../constants/string";
 
 import Toast from "./toast";
 import { useAuthStore } from "../store/auth-store";
-
-export const flatModalInputClassName = "border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight";
-export const flatModalFieldLabelClassName = "text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5";
 
 interface FlatModalProps {
   visible: boolean;
@@ -73,14 +73,14 @@ export default function FlatModal({
           {/* Modal Content */}
           <View
             style={[styles.modalContent, fitViewport && styles.viewportModalContent]}
-            className={fitViewport ? "border-2 border-border bg-background rounded-2xl px-6 py-4" : "border-2 border-border bg-background rounded-2xl p-6"}
+            className={`${ModalClasses.panel} ${fitViewport ? "px-6 py-4" : "p-6"}`}
           >
             {/* Header */}
-            <View className={fitViewport ? "flex-row justify-between items-center mb-3" : "flex-row justify-between items-center mb-6"}>
+            <View className={`${ModalClasses.header} ${fitViewport ? "mb-3" : "mb-6"}`}>
               <View className="flex-row items-center flex-1 mr-2">
                 {headerIcon && <View style={{ marginRight: 8 }}>{headerIcon}</View>}
                 <Text
-                  className="text-base font-black text-textPrimary uppercase tracking-wider flex-shrink"
+                  className={ModalClasses.title}
                   numberOfLines={fitViewport ? undefined : 1}
                   accessibilityRole="header"
                 >
@@ -89,12 +89,12 @@ export default function FlatModal({
               </View>
               <TouchableOpacity
                 onPress={onClose}
-                className="p-1"
+                className={ModalClasses.closeButton}
                 hitSlop={fitViewport ? 8 : undefined}
                 accessibilityRole="button"
-                accessibilityLabel="Close"
+                accessibilityLabel={Strings.close}
               >
-                <X size={20} color={Colors.textMuted} strokeWidth={2.5} />
+                <X size={Sizes.iconMedium} color={Colors.textMuted} strokeWidth={Sizes.strokeMedium} />
               </TouchableOpacity>
             </View>
 
@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(55, 55, 55, 0.4)", // flat backdrop tint
+    backgroundColor: Colors.modalBackdrop,
   },
   keyboardView: {
     width: "100%",
@@ -131,9 +131,9 @@ const styles = StyleSheet.create({
   viewportKeyboardView: { flex: 1 },
   modalContent: {
     width: "100%",
-    maxWidth: 400,
+    maxWidth: Sizes.modalMaxWidth,
     shadowColor: "transparent",
     elevation: 0,
   },
-  viewportModalContent: { flexShrink: 1, maxHeight: "100%", maxWidth: 380 },
+  viewportModalContent: { flexShrink: 1, maxHeight: "100%", maxWidth: Sizes.compactModalMaxWidth },
 });

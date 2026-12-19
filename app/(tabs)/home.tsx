@@ -15,6 +15,7 @@ import { useAuthStore } from "../../src/store/auth-store";
 import { SECURE_STORE_KEYS, SECURE_STORE_OPTIONS } from "../../src/services/api/config";
 import { apiClient } from "../../src/services/api/client";
 import { Colors } from "../../constants/colors";
+import { Sizes } from "../../constants/sizes";
 import { Bell, Activity, Plus } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { fetchMacroAssets, MacroAsset } from "../../src/services/api/endpoints/macro-assets";
@@ -364,7 +365,7 @@ export default function HomeTabScreen() {
         visible={isActivityModalOpen}
         onClose={() => setIsActivityModalOpen(false)}
         title="Latest Activity (90 Days)"
-        headerIcon={<Activity size={20} color={Colors.actionPrimary} strokeWidth={2.5} />}
+        headerIcon={<Activity size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />}
       >
         <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 380 }} contentContainerStyle={{ paddingBottom: 16 }}>
           {(() => {

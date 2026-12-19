@@ -128,7 +128,7 @@ export default function NotificationModal() {
       title="Notifications"
       headerIcon={<Bell size={Sizes.iconHeader} color={Colors.textPrimary} />}
     >
-      <View style={{ maxHeight: 450 }} className="w-full">
+      <View style={{ maxHeight: Sizes.modalTallContentMaxHeight }} className="w-full">
         {/* Actions bar */}
         {notifications.length > 0 && (
           <View className="flex-row justify-between items-center mb-3">

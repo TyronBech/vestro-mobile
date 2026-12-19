@@ -29,6 +29,7 @@ import {
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '../constants/colors';
+import { Sizes } from '../constants/sizes';
 import { useLuxuryItems } from '../src/hooks/useLuxuryItems';
 import { fetchCoreNetworks, CoreNetwork } from '../src/services/api/endpoints/core-networks';
 import FlatModal from '../src/components/flat-modal';
@@ -649,7 +650,7 @@ export default function LuxuryChecklistScreen() {
         visible={isAddEditModalOpen}
         onClose={() => setIsAddEditModalOpen(false)}
         title={editingItem ? 'EDIT LUXURY TARGET' : 'NEW LUXURY TARGET'}
-        headerIcon={<Sparkles size={20} color={Colors.actionPrimary} />}
+        headerIcon={<Sparkles size={Sizes.iconMedium} color={Colors.actionPrimary} />}
       >
         <ScrollView className="max-h-[480px]">
           <View className="gap-y-4 pb-2">
@@ -803,7 +804,7 @@ export default function LuxuryChecklistScreen() {
         visible={isPurchaseModalOpen}
         onClose={() => setIsPurchaseModalOpen(false)}
         title="MARK AS PURCHASED"
-        headerIcon={<CheckCircle2 size={20} color={Colors.successAlt} />}
+        headerIcon={<CheckCircle2 size={Sizes.iconMedium} color={Colors.successAlt} />}
       >
         {purchasingItem && (
           <View className="gap-y-4 pb-2">
@@ -900,7 +901,7 @@ export default function LuxuryChecklistScreen() {
         visible={isCancelModalOpen}
         onClose={() => setIsCancelModalOpen(false)}
         title="AVOID IMPULSE & SAVE"
-        headerIcon={<ShieldCheck size={20} color={Colors.successAlt} />}
+        headerIcon={<ShieldCheck size={Sizes.iconMedium} color={Colors.successAlt} />}
       >
         {cancellingItem && (
           <View className="gap-y-4 pb-2">

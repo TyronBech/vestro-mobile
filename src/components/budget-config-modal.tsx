@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { AlertTriangle, Plus, Sliders, Trash2 } from "lucide-react-native";
-import FlatModal, { flatModalFieldLabelClassName, flatModalInputClassName } from "./flat-modal";
+import FlatModal from "./flat-modal";
 import * as Haptics from "expo-haptics";
 import { useUIStore } from "../store/ui-store";
 import { useToastStore } from "../store/toast-store";
@@ -21,6 +21,9 @@ import {
   deleteBudgetConfigApi,
 } from "../services/api/endpoints/analytics";
 import { Colors } from "../../constants/colors";
+import { ModalClasses } from "../../constants/design";
+import { Sizes } from "../../constants/sizes";
+import { Strings } from "../../constants/string";
 import { BudgetConfig } from "../types";
 
 export default function BudgetConfigModal() {
@@ -208,11 +211,11 @@ export default function BudgetConfigModal() {
       visible={isBudgetModalOpen}
       onClose={closeBudgetModal}
       title={isEditing ? "Edit Budget" : "New Budget"}
-      headerIcon={<Sliders size={20} color={Colors.actionPrimary} strokeWidth={2.5} />}
+      headerIcon={<Sliders size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />}
       fitViewport
     >
       {loading ? (
-        <View className="items-center justify-center py-10">
+        <View className={ModalClasses.loading}>
           <ActivityIndicator size="large" color={Colors.actionPrimary} accessibilityLabel="Loading budgets" />
         </View>
       ) : (
@@ -225,7 +228,7 @@ export default function BudgetConfigModal() {
           >
             {configs.length > 0 && (
               <View>
-                <Text className={flatModalFieldLabelClassName}>Saved budgets</Text>
+                <Text className={ModalClasses.fieldLabel}>Saved budgets</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                   <View className="flex-row gap-2">
                     {configs.map((config) => {
@@ -239,8 +242,8 @@ export default function BudgetConfigModal() {
                           accessibilityRole="button"
                           accessibilityState={{ selected: isSelected, disabled: saving }}
                           accessibilityLabel={name}
-                          className={`max-w-[220px] rounded-full border px-3 py-1.5 ${
-                            isSelected ? "border-textPrimary bg-backgroundDark" : "border-border bg-backgroundLight"
+                          className={`max-w-[220px] ${ModalClasses.selectionPill} ${
+                            isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
                           }`}
                         >
                           <Text
@@ -258,7 +261,7 @@ export default function BudgetConfigModal() {
             )}
 
             <View>
-              <Text className={flatModalFieldLabelClassName}>Budget title</Text>
+              <Text className={ModalClasses.fieldLabel}>Budget title</Text>
               <TextInput
                 accessibilityLabel="Budget title"
                 value={configName}
@@ -266,12 +269,12 @@ export default function BudgetConfigModal() {
                 editable={!saving}
                 placeholder="e.g. Primary Job"
                 placeholderTextColor={Colors.textMuted}
-                className={flatModalInputClassName}
+                className={ModalClasses.input}
               />
             </View>
 
             <View>
-              <Text className={flatModalFieldLabelClassName}>Monthly net salary (₱)</Text>
+              <Text className={ModalClasses.fieldLabel}>Monthly net salary (₱)</Text>
               <TextInput
                 accessibilityLabel="Monthly net salary in pesos"
                 value={netSalaryInput}
@@ -280,13 +283,13 @@ export default function BudgetConfigModal() {
                 keyboardType="numeric"
                 placeholder="e.g. 25000"
                 placeholderTextColor={Colors.textMuted}
-                className={flatModalInputClassName}
+                className={ModalClasses.input}
               />
             </View>
 
             <View className="gap-2">
               <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
-                <Text accessibilityRole="header" className={flatModalFieldLabelClassName} style={styles.allocationLabel}>
+                <Text accessibilityRole="header" className={ModalClasses.fieldLabel} style={styles.allocationLabel}>
                   Allocations (%)
                 </Text>
                 <Text className={`text-[11px] font-bold ${isTotalValid ? "text-textSecondary" : "text-actionPrimaryDark"}`}>
@@ -297,7 +300,7 @@ export default function BudgetConfigModal() {
                 <View key={row[0].label} className="flex-row flex-wrap gap-3">
                   {row.map(({ label, value, onChangeText, placeholder }) => (
                     <View key={label} style={[styles.column, columnWidth]}>
-                      <Text className={flatModalFieldLabelClassName}>{label}</Text>
+                      <Text className={ModalClasses.fieldLabel}>{label}</Text>
                       <TextInput
                         accessibilityLabel={`${label} allocation in percent`}
                         value={value}
@@ -306,7 +309,7 @@ export default function BudgetConfigModal() {
                         keyboardType="numeric"
                         placeholder={placeholder}
                         placeholderTextColor={Colors.textMuted}
-                        className={flatModalInputClassName}
+                        className={ModalClasses.input}
                       />
                     </View>
                   ))}
@@ -317,7 +320,7 @@ export default function BudgetConfigModal() {
               )}
               {wantsExceeded && (
                 <View className="flex-row items-center gap-2">
-                  <AlertTriangle size={14} color={Colors.textSecondary} accessible={false} />
+                  <AlertTriangle size={Sizes.iconExtraSmall} color={Colors.textSecondary} accessible={false} />
                   <Text className="flex-1 text-[11px] font-bold text-textSecondary">Wants exceed the suggested allocation of 30%.</Text>
                 </View>
               )}
@@ -333,7 +336,7 @@ export default function BudgetConfigModal() {
                   accessibilityRole="button"
                   className="flex-row items-center gap-1.5 px-1 py-2"
                 >
-                  <Plus size={14} color={Colors.textPrimary} accessible={false} />
+                  <Plus size={Sizes.iconExtraSmall} color={Colors.textPrimary} accessible={false} />
                   <Text className="shrink text-xs font-bold text-textPrimary">New budget</Text>
                 </TouchableOpacity>
                 {configs.length > 1 && (
@@ -344,7 +347,7 @@ export default function BudgetConfigModal() {
                     accessibilityLabel={`Delete ${configName}`}
                     className="flex-row items-center gap-1.5 px-1 py-2"
                   >
-                    <Trash2 size={14} color={Colors.actionPrimaryDark} accessible={false} />
+                    <Trash2 size={Sizes.iconExtraSmall} color={Colors.actionPrimaryDark} accessible={false} />
                     <Text className="shrink text-xs font-bold text-actionPrimaryDark">Delete</Text>
                   </TouchableOpacity>
                 )}
@@ -354,11 +357,11 @@ export default function BudgetConfigModal() {
               <TouchableOpacity
                 onPress={closeBudgetModal}
                 accessibilityRole="button"
-                className="items-center justify-center rounded-2xl border border-border bg-backgroundLight py-3"
+                className={ModalClasses.secondaryButton}
                 style={[styles.column, columnWidth]}
               >
-                <Text className="text-center text-xs font-black uppercase tracking-widest text-textSecondary">
-                  Cancel
+                <Text className={`text-center ${ModalClasses.secondaryActionLabel}`}>
+                  {Strings.cancel}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -367,13 +370,13 @@ export default function BudgetConfigModal() {
                 accessibilityRole="button"
                 accessibilityLabel={saving ? "Saving budget" : saveLabel}
                 accessibilityState={{ busy: saving, disabled: saving }}
-                className="items-center justify-center rounded-2xl bg-actionPrimary py-3"
+                className={`${ModalClasses.actionButton} bg-actionPrimary`}
                 style={[styles.column, columnWidth]}
               >
                 {saving ? (
                   <ActivityIndicator size="small" color={Colors.background} accessible={false} />
                 ) : (
-                  <Text className="text-center text-xs font-black uppercase tracking-widest text-background">
+                  <Text className={`text-center ${ModalClasses.primaryActionLabel}`}>
                     {saveLabel}
                   </Text>
                 )}
