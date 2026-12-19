@@ -14,13 +14,16 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { ChartNetwork, AlertTriangle } from "lucide-react-native";
-import FlatModal, { flatModalFieldLabelClassName, flatModalInputClassName } from "./flat-modal";
+import FlatModal from "./flat-modal";
 import * as Haptics from "expo-haptics";
 import { useUIStore } from "../store/ui-store";
 import { useToastStore } from "../store/toast-store";
 import { createCoreNetwork, updateCoreNetwork, fetchCoreNetworks, CoreNetwork, CoreNetworkType } from "../services/api/endpoints/core-networks";
 import { fetchMacroAssets, MacroAsset } from "../services/api/endpoints/macro-assets";
 import { Colors } from "../../constants/colors";
+import { ModalClasses } from "../../constants/design";
+import { Sizes } from "../../constants/sizes";
+import { Strings } from "../../constants/string";
 import { generateUUID } from "../utils/uuid";
 
 const CORE_NETWORK_TYPES: CoreNetworkType[] = [
@@ -252,42 +255,42 @@ export default function CoreNetworkModal() {
       visible={isCoreNetworkModalOpen}
       onClose={handleClose}
       title={editingCoreNetwork ? "Edit Network Node" : "Add Network Node"}
-      headerIcon={<ChartNetwork size={20} color={Colors.actionPrimary} strokeWidth={2.5} />}
+      headerIcon={<ChartNetwork size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />}
     >
       {loading ? (
-        <View className="py-10 items-center justify-center">
+        <View className={ModalClasses.loading}>
           <ActivityIndicator size="large" color={Colors.actionPrimary} />
         </View>
       ) : macroAssets.length === 0 ? (
-        <View className="py-6 items-center">
-          <View className="border-2 border-warning/30 bg-warning/5 rounded-2xl p-4 mb-6 flex-row items-start">
-            <AlertTriangle size={18} color={Colors.warning} style={{ marginRight: 10, marginTop: 1 }} strokeWidth={2.5} />
+        <View className={ModalClasses.emptyState}>
+          <View className={`${ModalClasses.warningPanel} mb-6`}>
+            <AlertTriangle size={Sizes.iconSmall} color={Colors.warning} style={{ marginRight: 10, marginTop: 1 }} strokeWidth={2.5} />
             <View className="flex-1">
-              <Text className="text-[10px] font-black uppercase tracking-wider mb-1" style={{ color: Colors.warning }}>
+              <Text className={ModalClasses.warningTitle} style={{ color: Colors.warning }}>
                 No Macro Assets Found
               </Text>
-              <Text className="text-textSecondary text-[11px] font-bold leading-relaxed">
+              <Text className={ModalClasses.warningText}>
                 Every network routing node must link to a Macro Asset (Bank Bucket). Please create a Macro Asset bucket first.
               </Text>
             </View>
           </View>
           <TouchableOpacity
             onPress={switchToMacroAsset}
-            className="w-full items-center justify-center rounded-2xl py-3"
+            className={`w-full ${ModalClasses.actionButton}`}
             style={{ backgroundColor: Colors.actionPrimary }}
           >
-            <Text className="text-background font-black uppercase tracking-widest text-xs">
+            <Text className={ModalClasses.primaryActionLabel}>
               Create Macro Asset
             </Text>
           </TouchableOpacity>
         </View>
       ) : (
         <Animated.View style={animatedStyle}>
-          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
-          <View className="space-y-4">
+          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Sizes.modalFormMaxHeight }}>
+          <View className={ModalClasses.formFields}>
             {/* Macro Asset Selector */}
             <View>
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <Text className={ModalClasses.fieldLabel}>
                 Select Bank Bucket (Macro Asset) *
               </Text>
               {editingCoreNetwork ? (
@@ -309,7 +312,7 @@ export default function CoreNetworkModal() {
                         key={asset.id}
                         onPress={() => setSelectedMacroAssetId(asset.id)}
                         className={`border rounded-xl px-3 py-2 mr-2 flex-row items-center ${
-                          isSelected ? "border-textPrimary bg-backgroundDark" : "border-border bg-backgroundLight"
+                          isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
                         }`}
                       >
                         <View
@@ -330,8 +333,8 @@ export default function CoreNetworkModal() {
             </View>
 
             {/* Parent Node Selector */}
-            <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+            <View className={ModalClasses.formField}>
+              <Text className={ModalClasses.fieldLabel}>
                 Parent Routing Node (Tree Structure)
               </Text>
               {editingCoreNetwork ? (
@@ -346,8 +349,8 @@ export default function CoreNetworkModal() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
                   <TouchableOpacity
                     onPress={() => setSelectedParentId(null)}
-                    className={`border rounded-xl px-3.5 py-2.5 mr-2 ${
-                      selectedParentId === null ? "border-textPrimary bg-backgroundDark" : "border-border bg-backgroundLight"
+                    className={`${ModalClasses.selectionCard} ${
+                      selectedParentId === null ? ModalClasses.selectedOption : ModalClasses.unselectedOption
                     }`}
                   >
                     <Text
@@ -363,7 +366,7 @@ export default function CoreNetworkModal() {
                       return (
                         <Text
                           style={{ color: selectedParentId === null ? `${Colors.background}b0` : Colors.textSecondary }}
-                          className="text-[9px] mt-0.5 font-bold"
+                          className={ModalClasses.selectionCardDetail}
                         >
                           Allocated: {allocatedPct}% / 100% (Avail: {remainingPct}%)
                         </Text>
@@ -385,19 +388,19 @@ export default function CoreNetworkModal() {
                       <TouchableOpacity
                         key={node.id}
                         onPress={() => setSelectedParentId(node.id)}
-                        className={`border rounded-xl px-3.5 py-2.5 mr-2 ${
-                          isSelected ? "border-textPrimary bg-backgroundDark" : "border-border bg-backgroundLight"
+                        className={`${ModalClasses.selectionCard} ${
+                          isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
                         }`}
                       >
                         <Text
                           style={{ color: isSelected ? Colors.background : Colors.textPrimary }}
-                          className="text-xs font-black"
+                          className={ModalClasses.selectionCardTitle}
                         >
                           {bankName} • {node.name}
                         </Text>
                         <Text
                           style={{ color: isSelected ? `${Colors.background}b0` : Colors.textSecondary }}
-                          className="text-[9px] mt-0.5 font-bold"
+                          className={ModalClasses.selectionCardDetail}
                         >
                           Allocated: {allocatedPct}% / {limit}% (Avail: {remainingPct}%)
                         </Text>
@@ -409,8 +412,8 @@ export default function CoreNetworkModal() {
             </View>
 
             {/* Node Name */}
-            <View className="mt-3">
-              <Text className={flatModalFieldLabelClassName}>
+            <View className={ModalClasses.formField}>
+              <Text className={ModalClasses.fieldLabel}>
                 Node Name *
               </Text>
               <TextInput
@@ -418,13 +421,13 @@ export default function CoreNetworkModal() {
                 onChangeText={setName}
                 placeholder="e.g. Salary Router, Emergency Split"
                 placeholderTextColor={Colors.textMuted}
-                className={flatModalInputClassName}
+                className={ModalClasses.input}
               />
             </View>
 
             {/* Description */}
-            <View className="mt-3">
-              <Text className={flatModalFieldLabelClassName}>
+            <View className={ModalClasses.formField}>
+              <Text className={ModalClasses.fieldLabel}>
                 Description (Optional)
               </Text>
               <TextInput
@@ -432,13 +435,13 @@ export default function CoreNetworkModal() {
                 onChangeText={setDescription}
                 placeholder="e.g. Distributes monthly pay"
                 placeholderTextColor={Colors.textMuted}
-                className={flatModalInputClassName}
+                className={ModalClasses.input}
               />
             </View>
 
             {/* Percentage Allocation */}
-            <View className="mt-3">
-              <Text className={flatModalFieldLabelClassName}>
+            <View className={ModalClasses.formField}>
+              <Text className={ModalClasses.fieldLabel}>
                 Allocation Percentage (0 - 100%) *
               </Text>
               <TextInput
@@ -447,13 +450,13 @@ export default function CoreNetworkModal() {
                 keyboardType="numeric"
                 placeholder="e.g. 50"
                 placeholderTextColor={Colors.textMuted}
-                className={flatModalInputClassName}
+                className={ModalClasses.input}
               />
             </View>
 
             {/* Node Type Pill Selection */}
-            <View className="mt-3">
-              <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+            <View className={ModalClasses.formField}>
+              <Text className={ModalClasses.fieldLabel}>
                 Core Network Node Type
               </Text>
               <View className="flex-row flex-wrap mt-1">
@@ -463,8 +466,8 @@ export default function CoreNetworkModal() {
                     <TouchableOpacity
                       key={type}
                       onPress={() => setSelectedType(type)}
-                      className={`border rounded-full px-3 py-1.5 mr-2 mb-2 ${
-                        isSelected ? "border-textPrimary bg-actionPrimary" : "border-border bg-backgroundLight"
+                      className={`${ModalClasses.selectionPill} mr-2 mb-2 ${
+                        isSelected ? "border-textPrimary bg-actionPrimary" : ModalClasses.unselectedOption
                       }`}
                     >
                       <Text
@@ -481,26 +484,26 @@ export default function CoreNetworkModal() {
           </View>
 
           {/* Save Button */}
-          <View className="mt-6 flex-row space-x-3">
+          <View className={ModalClasses.actionRow}>
             <TouchableOpacity
               onPress={handleClose}
-              className="flex-1 items-center justify-center border border-border bg-backgroundLight rounded-2xl py-3"
+              className={`flex-1 ${ModalClasses.secondaryButton}`}
             >
-              <Text className="text-textSecondary font-black uppercase tracking-widest text-xs">
-                Cancel
+              <Text className={ModalClasses.secondaryActionLabel}>
+                {Strings.cancel}
               </Text>
             </TouchableOpacity>
             
             <TouchableOpacity
               onPress={handleSave}
               disabled={saving}
-              className="flex-1 items-center justify-center rounded-2xl py-3 ml-3"
+              className={`flex-1 ${ModalClasses.actionButton} ml-3`}
               style={{ backgroundColor: Colors.actionPrimary }}
             >
               {saving ? (
                 <ActivityIndicator size="small" color={Colors.background} />
               ) : (
-                <Text className="text-background font-black uppercase tracking-widest text-xs">
+                <Text className={ModalClasses.primaryActionLabel}>
                   {editingCoreNetwork ? "Update Node" : "Create Node"}
                 </Text>
               )}

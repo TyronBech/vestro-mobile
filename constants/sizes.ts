@@ -27,6 +27,12 @@ export const Sizes = {
   headerDotSize: 6,
   securityDotSize: 8,
   bottomButtonSize: 56, // w-14 h-14 is 56px
+
+  // Modal dimensions
+  modalMaxWidth: 400,
+  compactModalMaxWidth: 380,
+  modalFormMaxHeight: 400,
+  modalTallContentMaxHeight: 450,
   
   // Card Widths
   cardWidthLogin: "85%",

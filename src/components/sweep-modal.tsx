@@ -21,6 +21,8 @@ import { useToastStore } from "../store/toast-store";
 import { recordManualSweep } from "../services/api/endpoints/sweep";
 import { fetchCoreNetworks, CoreNetwork } from "../services/api/endpoints/core-networks";
 import { Colors } from "../../constants/colors";
+import { ModalClasses } from "../../constants/design";
+import { Sizes } from "../../constants/sizes";
 import { Strings } from "../../constants/string";
 import { generateUUID } from "../utils/uuid";
 
@@ -177,42 +179,42 @@ export default function SweepModal() {
       visible={isSweepModalOpen}
       onClose={handleClose}
       title="Record Custom Sweep"
-      headerIcon={<RefreshCw size={20} color={Colors.actionPrimary} strokeWidth={2.5} />}
+      headerIcon={<RefreshCw size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />}
     >
       {loading ? (
-        <View className="py-10 items-center justify-center">
+        <View className={ModalClasses.loading}>
           <ActivityIndicator size="large" color={Colors.actionPrimary} />
         </View>
       ) : coreNetworks.length === 0 ? (
-        <View className="py-6 items-center">
-          <View className="border-2 border-warning/30 bg-warning/5 rounded-2xl p-4 mb-6 flex-row items-start">
-            <AlertTriangle size={18} color={Colors.warning} style={{ marginRight: 10, marginTop: 1 }} strokeWidth={2.5} />
+        <View className={ModalClasses.emptyState}>
+          <View className={`${ModalClasses.warningPanel} mb-6`}>
+            <AlertTriangle size={Sizes.iconSmall} color={Colors.warning} style={{ marginRight: 10, marginTop: 1 }} strokeWidth={2.5} />
             <View className="flex-1">
-              <Text className="text-[10px] font-black uppercase tracking-wider mb-1" style={{ color: Colors.warning }}>
+              <Text className={ModalClasses.warningTitle} style={{ color: Colors.warning }}>
                 No Core Networks Found
               </Text>
-              <Text className="text-textSecondary text-[11px] font-bold leading-relaxed">
+              <Text className={ModalClasses.warningText}>
                 You must create a Core Network node in your routing tree before you can record sweeps.
               </Text>
             </View>
           </View>
           <TouchableOpacity
             onPress={switchToNetwork}
-            className="w-full items-center justify-center rounded-2xl py-3"
+            className={`w-full ${ModalClasses.actionButton}`}
             style={{ backgroundColor: Colors.actionPrimary }}
           >
-            <Text className="text-background font-black uppercase tracking-widest text-xs">
+            <Text className={ModalClasses.primaryActionLabel}>
               Create Network Node
             </Text>
           </TouchableOpacity>
         </View>
       ) : (
         <Animated.View style={animatedStyle}>
-          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
-            <View className="space-y-4">
+          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Sizes.modalFormMaxHeight }}>
+            <View className={ModalClasses.formFields}>
               {/* Sweep Amount */}
               <View>
-                <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                <Text className={ModalClasses.fieldLabel}>
                   Sweep Amount (₱) *
                 </Text>
                 <TextInput
@@ -221,13 +223,13 @@ export default function SweepModal() {
                   keyboardType="numeric"
                   placeholder="0.00"
                   placeholderTextColor={Colors.textMuted}
-                  className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                  className={ModalClasses.input}
                 />
               </View>
 
               {/* Core Network Selector */}
-              <View className="mt-3">
-                <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <View className={ModalClasses.formField}>
+                <Text className={ModalClasses.fieldLabel}>
                   Select Target Routing Node (Core Network) *
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1 mb-2">
@@ -237,19 +239,19 @@ export default function SweepModal() {
                       <TouchableOpacity
                         key={node.id}
                         onPress={() => setSelectedCoreNetworkId(node.id)}
-                        className={`border rounded-xl px-3.5 py-2.5 mr-2 ${
-                          isSelected ? "border-textPrimary bg-backgroundDark" : "border-border bg-backgroundLight"
+                        className={`${ModalClasses.selectionCard} ${
+                          isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
                         }`}
                       >
                         <Text
                           style={{ color: isSelected ? Colors.background : Colors.textPrimary }}
-                          className="text-xs font-black"
+                          className={ModalClasses.selectionCardTitle}
                         >
                           {node.name}
                         </Text>
                         <Text
                           style={{ color: isSelected ? `${Colors.background}b0` : Colors.textSecondary }}
-                          className="text-[9px] mt-0.5 font-bold uppercase"
+                          className={`${ModalClasses.selectionCardDetail} uppercase`}
                         >
                           Type: {node.type?.replace("_", " ") || "NONE"} • Balance: ₱{(node.balance / 100).toFixed(2)}
                         </Text>
@@ -260,8 +262,8 @@ export default function SweepModal() {
               </View>
 
               {/* Notes */}
-              <View className="mt-3">
-                <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <View className={ModalClasses.formField}>
+                <Text className={ModalClasses.fieldLabel}>
                   Notes / Context (Optional)
                 </Text>
                 <TextInput
@@ -269,13 +271,13 @@ export default function SweepModal() {
                   onChangeText={setNotes}
                   placeholder="e.g. Skipped subscriptions this month"
                   placeholderTextColor={Colors.textMuted}
-                  className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                  className={ModalClasses.input}
                 />
               </View>
 
               {/* Period Selection */}
-              <View className="mt-3">
-                <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+              <View className={ModalClasses.formField}>
+                <Text className={ModalClasses.fieldLabel}>
                   Choose Sweep Month / Period
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
@@ -286,7 +288,7 @@ export default function SweepModal() {
                         key={opt.label}
                         onPress={() => setSelectedPeriod(opt.value)}
                         className={`border rounded-xl px-3 py-2 mr-2 ${
-                          isSelected ? "border-textPrimary bg-backgroundDark" : "border-border bg-backgroundLight"
+                          isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
                         }`}
                       >
                         <Text
@@ -303,26 +305,26 @@ export default function SweepModal() {
             </View>
 
             {/* Actions */}
-            <View className="mt-6 flex-row space-x-3">
+            <View className={ModalClasses.actionRow}>
               <TouchableOpacity
                 onPress={handleClose}
-                className="flex-1 items-center justify-center border border-border bg-backgroundLight rounded-2xl py-3"
+                className={`flex-1 ${ModalClasses.secondaryButton}`}
               >
-                <Text className="text-textSecondary font-black uppercase tracking-widest text-xs">
-                  Cancel
+                <Text className={ModalClasses.secondaryActionLabel}>
+                  {Strings.cancel}
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={handleSave}
                 disabled={saving}
-                className="flex-1 items-center justify-center rounded-2xl py-3 ml-3"
+                className={`flex-1 ${ModalClasses.actionButton} ml-3`}
                 style={{ backgroundColor: Colors.actionPrimary }}
               >
                 {saving ? (
                   <ActivityIndicator size="small" color={Colors.background} />
                 ) : (
-                  <Text className="text-background font-black uppercase tracking-widest text-xs">
+                  <Text className={ModalClasses.primaryActionLabel}>
                     Log Sweep
                   </Text>
                 )}

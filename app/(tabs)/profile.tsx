@@ -10,6 +10,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useAuthStore } from "../../src/store/auth-store";
 import { useToastStore } from "../../src/store/toast-store";
 import { Colors } from "../../constants/colors";
+import { ModalClasses } from "../../constants/design";
 import { Sizes } from "../../constants/sizes";
 import { Strings } from "../../constants/string";
 import { apiUpdateProfile } from "../../src/services/api/endpoints/profile";
@@ -528,21 +529,21 @@ export default function ProfileScreen() {
             behavior={Platform.OS === "ios" ? "padding" : (keyboardVisible ? "padding" : undefined)}
             className="w-full"
           >
-            <Animated.View style={[styles.modalContent, editAnimatedStyle]} className="bg-background border-t border-borderLight rounded-t-3xl p-6 pb-12">
-              <View className="flex-row items-center justify-between mb-6">
-                <Text className="text-textPrimary font-black text-lg tracking-wider uppercase">
+            <Animated.View style={[styles.modalContent, editAnimatedStyle]} className={ModalClasses.sheetPanel}>
+              <View className={ModalClasses.sheetHeader}>
+                <Text className={ModalClasses.sheetTitle}>
                   Edit Profile
                 </Text>
-                <TouchableOpacity onPress={() => setIsEditModalOpen(false)} className="p-1">
-                  <X size={20} color={Colors.textPrimary} strokeWidth={2.5} />
+                <TouchableOpacity onPress={() => setIsEditModalOpen(false)} className={ModalClasses.closeButton}>
+                  <X size={Sizes.iconMedium} color={Colors.textPrimary} strokeWidth={Sizes.strokeMedium} />
                 </TouchableOpacity>
               </View>
 
-              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
+              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Sizes.modalFormMaxHeight }}>
                 {/* Form inputs */}
                 <View className="space-y-4 mb-6">
                   <View className="pb-3">
-                    <Text className="text-textSecondary text-xs uppercase tracking-wider font-bold mb-2">
+                    <Text className={ModalClasses.sheetFieldLabel}>
                       Name
                     </Text>
                     <TextInput
@@ -555,7 +556,7 @@ export default function ProfileScreen() {
                   </View>
 
                   <View className="pb-3">
-                    <Text className="text-textSecondary text-xs uppercase tracking-wider font-bold mb-2">
+                    <Text className={ModalClasses.sheetFieldLabel}>
                       Email Address
                     </Text>
                     <TextInput
@@ -570,7 +571,7 @@ export default function ProfileScreen() {
                   </View>
 
                   <View className="pb-3">
-                    <Text className="text-textSecondary text-xs uppercase tracking-wider font-bold mb-2">
+                    <Text className={ModalClasses.sheetFieldLabel}>
                       Spending Limit (PHP)
                     </Text>
                     <TextInput
@@ -606,12 +607,12 @@ export default function ProfileScreen() {
                 <TouchableOpacity
                   onPress={handleSaveProfile}
                   disabled={loadingEdit}
-                  className="bg-backgroundDark rounded-2xl py-4 items-center justify-center flex-row"
+                  className={ModalClasses.sheetActionButton}
                 >
-                  <Text className="text-background font-bold text-xs uppercase tracking-wider mr-2">
+                  <Text className={ModalClasses.sheetActionLabel}>
                     {loadingEdit ? "Saving..." : "Save Configuration"}
                   </Text>
-                  {!loadingEdit && <Check size={Sizes.iconExtraSmall} color={Colors.background} strokeWidth={2.5} />}
+                  {!loadingEdit && <Check size={Sizes.iconExtraSmall} color={Colors.background} strokeWidth={Sizes.strokeMedium} />}
                 </TouchableOpacity>
               </ScrollView>
             </Animated.View>
@@ -631,20 +632,20 @@ export default function ProfileScreen() {
             behavior={Platform.OS === "ios" ? "padding" : (keyboardVisible ? "padding" : undefined)}
             className="w-full"
           >
-            <Animated.View style={[styles.modalContent, twoFactorAnimatedStyle]} className="bg-background border-t border-borderLight rounded-t-3xl p-6 pb-12">
-              <View className="flex-row items-center justify-between mb-6">
+            <Animated.View style={[styles.modalContent, twoFactorAnimatedStyle]} className={ModalClasses.sheetPanel}>
+              <View className={ModalClasses.sheetHeader}>
                 <View className="flex-row items-center">
-                  <ShieldIcon size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={2.5} style={{ marginRight: 4 }} />
-                  <Text className="text-textPrimary font-black text-lg tracking-wider uppercase">
+                  <ShieldIcon size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} style={{ marginRight: 4 }} />
+                  <Text className={ModalClasses.sheetTitle}>
                     Setup 2FA Shield
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => setIs2faModalOpen(false)} className="p-1">
-                  <X size={Sizes.iconMedium} color={Colors.textPrimary} strokeWidth={2.5} />
+                <TouchableOpacity onPress={() => setIs2faModalOpen(false)} className={ModalClasses.closeButton}>
+                  <X size={Sizes.iconMedium} color={Colors.textPrimary} strokeWidth={Sizes.strokeMedium} />
                 </TouchableOpacity>
               </View>
 
-              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 400 }}>
+              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Sizes.modalFormMaxHeight }}>
                 <Text className="text-textSecondary text-[11px] font-semibold leading-relaxed mb-6">
                   1. Open Google Authenticator (or similar TOTP app).{"\n"}
                   2. Tap "+" and choose "Enter a setup key".{"\n"}
@@ -665,13 +666,13 @@ export default function ProfileScreen() {
                     onPress={handleCopySecret}
                     className="bg-backgroundDark rounded-2xl p-2 w-10 h-10 items-center justify-center"
                   >
-                    <ClipboardCopy size={16} color={Colors.background} strokeWidth={2.5} />
+                    <ClipboardCopy size={Sizes.iconXSmall} color={Colors.background} strokeWidth={Sizes.strokeMedium} />
                   </TouchableOpacity>
                 </View>
 
                 {/* Verification Form */}
                 <View className="mb-6">
-                  <Text className="text-textSecondary text-xs uppercase tracking-wider font-bold mb-2">
+                  <Text className={ModalClasses.sheetFieldLabel}>
                     6-digit authenticator code
                   </Text>
                   <TextInput
@@ -688,12 +689,12 @@ export default function ProfileScreen() {
                 <TouchableOpacity
                   onPress={handleVerify2fa}
                   disabled={loading2fa}
-                  className="bg-backgroundDark rounded-2xl py-4 items-center justify-center flex-row"
+                  className={ModalClasses.sheetActionButton}
                 >
-                  <Text className="text-background font-bold text-xs uppercase tracking-wider mr-2">
+                  <Text className={ModalClasses.sheetActionLabel}>
                     {loading2fa ? "Activating..." : "Enable 2FA Shield"}
                   </Text>
-                  {!loading2fa && <ArrowRight size={14} color={Colors.background} strokeWidth={2.5} />}
+                  {!loading2fa && <ArrowRight size={Sizes.iconExtraSmall} color={Colors.background} strokeWidth={Sizes.strokeMedium} />}
                 </TouchableOpacity>
               </ScrollView>
             </Animated.View>

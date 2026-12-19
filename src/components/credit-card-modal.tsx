@@ -44,6 +44,9 @@ import {
 } from "../services/api/endpoints/macro-assets";
 import { CreditCard } from "../types";
 import { Colors } from "../../constants/colors";
+import { ModalClasses } from "../../constants/design";
+import { Sizes } from "../../constants/sizes";
+import { Strings } from "../../constants/string";
 
 export default function CreditCardModal() {
   const isSubmittingRef = useRef(false);
@@ -511,11 +514,11 @@ export default function CreditCardModal() {
       onClose={handleClose}
       title="Credit Cards"
       headerIcon={
-        <CardIcon size={20} color={Colors.actionPrimary} strokeWidth={2.5} />
+        <CardIcon size={Sizes.iconMedium} color={Colors.actionPrimary} strokeWidth={Sizes.strokeMedium} />
       }
     >
       {loading ? (
-        <View className="py-10 items-center justify-center">
+        <View className={ModalClasses.loading}>
           <ActivityIndicator size="large" color={Colors.actionPrimary} />
         </View>
       ) : (
@@ -563,7 +566,7 @@ export default function CreditCardModal() {
 
           <ScrollView
             showsVerticalScrollIndicator={false}
-            style={{ maxHeight: 450 }}
+            style={{ maxHeight: Sizes.modalTallContentMaxHeight }}
             contentContainerStyle={{ paddingBottom: 24 }}
             keyboardShouldPersistTaps="handled"
             bounces={false}
@@ -619,21 +622,21 @@ export default function CreditCardModal() {
 
                 {/* Warning message if they have no cards and edit is clicked */}
                 {creditCards.length === 0 && (
-                  <View className="border-2 border-warning/30 bg-warning/5 rounded-2xl p-4 flex-row items-start mt-2">
+                  <View className={`${ModalClasses.warningPanel} mt-2`}>
                     <AlertTriangle
-                      size={18}
+                      size={Sizes.iconSmall}
                       color={Colors.warning}
                       style={{ marginRight: 10, marginTop: 1 }}
                       strokeWidth={2.5}
                     />
                     <View className="flex-1">
                       <Text
-                        className="text-[10px] font-black uppercase tracking-wider mb-1"
+                        className={ModalClasses.warningTitle}
                         style={{ color: Colors.warning }}
                       >
                         No Credit Cards Found
                       </Text>
-                      <Text className="text-textSecondary text-[11px] font-bold leading-relaxed">
+                      <Text className={ModalClasses.warningText}>
                         You must create a Credit Card before you can manage or
                         edit one.
                       </Text>
@@ -664,7 +667,7 @@ export default function CreditCardModal() {
               selectedCard && (
                 <View className="mb-4">
                   {/* Horizontal Card List Picker */}
-                  <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-2">
+                  <Text className={`${ModalClasses.fieldLabelBase} mb-2`}>
                     Select Card to Manage
                   </Text>
                   <ScrollView
@@ -680,8 +683,8 @@ export default function CreditCardModal() {
                           onPress={() => setSelectedCard(card)}
                           className={`border rounded-xl px-4 py-3 mr-2 ${
                             isSelected
-                              ? "border-textPrimary bg-backgroundDark"
-                              : "border-border bg-backgroundLight"
+                              ? ModalClasses.selectedOption
+                              : ModalClasses.unselectedOption
                           }`}
                         >
                           <Text
@@ -690,7 +693,7 @@ export default function CreditCardModal() {
                                 ? Colors.background
                                 : Colors.textPrimary,
                             }}
-                            className="text-xs font-black"
+                            className={ModalClasses.selectionCardTitle}
                           >
                             {card.cardName}
                           </Text>
@@ -700,7 +703,7 @@ export default function CreditCardModal() {
                                 ? `${Colors.background}b0`
                                 : Colors.textSecondary,
                             }}
-                            className="text-[9px] mt-0.5 font-bold uppercase"
+                            className={`${ModalClasses.selectionCardDetail} uppercase`}
                           >
                             Limit: ₱{(card.creditLimit / 100).toLocaleString()}{" "}
                             • Spend: ₱
@@ -715,11 +718,11 @@ export default function CreditCardModal() {
 
             {activeTab !== "CHOOSE" && (
               <>
-                <View className="space-y-4">
+                <View className={ModalClasses.formFields}>
                   {/* Card Name */}
                   <View className="flex-row space-x-3 mb-3">
                     <View className="flex-1">
-                      <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                      <Text className={ModalClasses.fieldLabel}>
                         Card Name *
                       </Text>
                       <TextInput
@@ -727,11 +730,11 @@ export default function CreditCardModal() {
                         onChangeText={setCardName}
                         placeholder="e.g. UnionBank Rewards, BPI Blue"
                         placeholderTextColor={Colors.textMuted}
-                        className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                        className={ModalClasses.input}
                       />
                     </View>
                     <View className="flex-1 ml-3">
-                      <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                      <Text className={ModalClasses.fieldLabel}>
                         Card Brand *
                       </Text>
                       <View className="flex-row">
@@ -745,8 +748,8 @@ export default function CreditCardModal() {
                               }}
                               className={`flex-1 items-center justify-center border rounded-xl py-2.5 ${
                                 isSelected
-                                  ? "border-textPrimary bg-backgroundDark"
-                                  : "border-border bg-backgroundLight"
+                                  ? ModalClasses.selectedOption
+                                  : ModalClasses.unselectedOption
                               } ${idx > 0 ? "ml-2" : ""}`}
                             >
                               <Text
@@ -767,8 +770,8 @@ export default function CreditCardModal() {
                   </View>
 
                   {/* Credit Limit */}
-                  <View className="mt-3">
-                    <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                  <View className={ModalClasses.formField}>
+                    <Text className={ModalClasses.fieldLabel}>
                       Credit Limit (₱) *
                     </Text>
                     <TextInput
@@ -777,14 +780,14 @@ export default function CreditCardModal() {
                       keyboardType="numeric"
                       placeholder="e.g. 50000"
                       placeholderTextColor={Colors.textMuted}
-                      className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                      className={ModalClasses.input}
                     />
                   </View>
 
                   {/* Due Date & Cutoff Dates */}
                   <View className="flex-row mt-3 space-x-3">
                     <View className="flex-1">
-                      <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                      <Text className={ModalClasses.fieldLabel}>
                         Cutoff Day (1-31) *
                       </Text>
                       <TextInput
@@ -793,11 +796,11 @@ export default function CreditCardModal() {
                         keyboardType="numeric"
                         placeholder="e.g. 15"
                         placeholderTextColor={Colors.textMuted}
-                        className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                        className={ModalClasses.input}
                       />
                     </View>
                     <View className="flex-1 ml-3">
-                      <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                      <Text className={ModalClasses.fieldLabel}>
                         Due Day (1-31) *
                       </Text>
                       <TextInput
@@ -806,14 +809,14 @@ export default function CreditCardModal() {
                         keyboardType="numeric"
                         placeholder="e.g. 5"
                         placeholderTextColor={Colors.textMuted}
-                        className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                        className={ModalClasses.input}
                       />
                     </View>
                   </View>
 
                   {/* Link to Macro Asset */}
-                  <View className="mt-3">
-                    <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                  <View className={ModalClasses.formField}>
+                    <Text className={ModalClasses.fieldLabel}>
                       Link to Cash Stash (Macro Asset)
                     </Text>
                     {macroAssets.length === 0 ? (
@@ -832,8 +835,8 @@ export default function CreditCardModal() {
                           onPress={() => setSelectedMacroAssetId(null)}
                           className={`border rounded-xl px-3 py-2.5 mr-2 items-center justify-center ${
                             selectedMacroAssetId === null
-                              ? "border-textPrimary bg-backgroundDark"
-                              : "border-border bg-backgroundLight"
+                              ? ModalClasses.selectedOption
+                              : ModalClasses.unselectedOption
                           }`}
                         >
                           <Text
@@ -855,10 +858,10 @@ export default function CreditCardModal() {
                             <TouchableOpacity
                               key={asset.id}
                               onPress={() => setSelectedMacroAssetId(asset.id)}
-                              className={`border rounded-xl px-3.5 py-2.5 mr-2 ${
+                              className={`${ModalClasses.selectionCard} ${
                                 isSelected
-                                  ? "border-textPrimary bg-backgroundDark"
-                                  : "border-border bg-backgroundLight"
+                                  ? ModalClasses.selectedOption
+                                  : ModalClasses.unselectedOption
                               }`}
                             >
                               <Text
@@ -867,7 +870,7 @@ export default function CreditCardModal() {
                                     ? Colors.background
                                     : Colors.textPrimary,
                                 }}
-                                className="text-xs font-black"
+                                className={ModalClasses.selectionCardTitle}
                               >
                                 {asset.bankName} - {asset.purpose}
                               </Text>
@@ -877,7 +880,7 @@ export default function CreditCardModal() {
                                     ? `${Colors.background}b0`
                                     : Colors.textSecondary,
                                 }}
-                                className="text-[9px] mt-0.5 font-bold uppercase"
+                                className={`${ModalClasses.selectionCardDetail} uppercase`}
                               >
                                 Stash Balance: ₱
                                 {(asset.balance / 100).toLocaleString()}
@@ -935,7 +938,7 @@ export default function CreditCardModal() {
                       <View className="space-y-1.5 mb-4">
                         <View className="flex-row items-end space-x-2">
                           <View className="flex-1">
-                            <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                            <Text className={ModalClasses.fieldLabel}>
                               Spend Amount (₱)
                             </Text>
                             <TextInput
@@ -944,7 +947,7 @@ export default function CreditCardModal() {
                               keyboardType="numeric"
                               placeholder="0.00"
                               placeholderTextColor={Colors.textMuted}
-                              className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                              className={ModalClasses.input}
                             />
                           </View>
                           <TouchableOpacity
@@ -1003,7 +1006,7 @@ export default function CreditCardModal() {
                       {/* Record Mid-Cycle Payment */}
                       <View className="flex-row items-end space-x-2 mb-1">
                         <View className="flex-1">
-                          <Text className="text-[10px] font-black uppercase tracking-widest text-textSecondary mb-1.5">
+                          <Text className={ModalClasses.fieldLabel}>
                             Payment Amount (₱)
                           </Text>
                           <TextInput
@@ -1012,7 +1015,7 @@ export default function CreditCardModal() {
                             keyboardType="numeric"
                             placeholder="0.00"
                             placeholderTextColor={Colors.textMuted}
-                            className="border border-border rounded-xl px-4 py-2.5 text-sm font-bold text-textPrimary bg-backgroundLight"
+                            className={ModalClasses.input}
                           />
                         </View>
                         <TouchableOpacity
@@ -1059,7 +1062,7 @@ export default function CreditCardModal() {
                               className="border border-border bg-backgroundLight rounded-xl px-3 py-1.5"
                             >
                               <Text className="text-[9px] font-black uppercase tracking-widest text-textSecondary">
-                                Cancel
+                                {Strings.cancel}
                               </Text>
                             </TouchableOpacity>
                             <TouchableOpacity
@@ -1110,7 +1113,7 @@ export default function CreditCardModal() {
                     <TouchableOpacity
                       onPress={handleUpdateCard}
                       disabled={saving}
-                      className="flex-1 items-center justify-center rounded-2xl py-3"
+                      className={`flex-1 ${ModalClasses.actionButton}`}
                       style={{ backgroundColor: Colors.actionPrimary }}
                     >
                       {saving ? (
@@ -1119,7 +1122,7 @@ export default function CreditCardModal() {
                           color={Colors.background}
                         />
                       ) : (
-                        <Text className="text-background font-black uppercase tracking-widest text-xs">
+                        <Text className={ModalClasses.primaryActionLabel}>
                           Save Changes
                         </Text>
                       )}
@@ -1128,17 +1131,17 @@ export default function CreditCardModal() {
                     <>
                       <TouchableOpacity
                         onPress={handleClose}
-                        className="flex-1 items-center justify-center border border-border bg-backgroundLight rounded-2xl py-3"
+                        className={`flex-1 ${ModalClasses.secondaryButton}`}
                       >
-                        <Text className="text-textSecondary font-black uppercase tracking-widest text-xs">
-                          Cancel
+                        <Text className={ModalClasses.secondaryActionLabel}>
+                          {Strings.cancel}
                         </Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
                         onPress={handleAddCard}
                         disabled={saving}
-                        className="flex-1 items-center justify-center rounded-2xl py-3 ml-3"
+                        className={`flex-1 ${ModalClasses.actionButton} ml-3`}
                         style={{ backgroundColor: Colors.actionPrimary }}
                       >
                         {saving ? (
@@ -1147,7 +1150,7 @@ export default function CreditCardModal() {
                             color={Colors.background}
                           />
                         ) : (
-                          <Text className="text-background font-black uppercase tracking-widest text-xs">
+                          <Text className={ModalClasses.primaryActionLabel}>
                             Add Card
                           </Text>
                         )}
