@@ -25,6 +25,7 @@ import { ModalClasses } from "../../constants/design";
 import { Sizes } from "../../constants/sizes";
 import { Strings } from "../../constants/string";
 import { generateUUID } from "../utils/uuid";
+import { getNetworkBranchIds, getNetworkPath, indexNetwork } from "../utils/network-roadmap";
 
 const CORE_NETWORK_TYPES: CoreNetworkType[] = [
   "PAYCHECK",
@@ -55,6 +56,8 @@ export default function CoreNetworkModal() {
   const toastStore = useToastStore();
 
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
 
   const [macroAssets, setMacroAssets] = useState<MacroAsset[]>([]);
@@ -67,6 +70,22 @@ export default function CoreNetworkModal() {
   const [description, setDescription] = useState("");
   const [percentage, setPercentage] = useState("");
   const [selectedType, setSelectedType] = useState<CoreNetworkType | null>(null);
+
+  const roadmap = indexNetwork(networkNodes);
+  const branchIds = editingCoreNetwork ? getNetworkBranchIds(roadmap, editingCoreNetwork.id) : null;
+  const parentOptions = networkNodes.filter((node) => !branchIds?.has(node.id));
+  const selectedParent = selectedParentId === null ? undefined : roadmap.nodesById.get(selectedParentId);
+  const parentPath = selectedParent
+    ? getNetworkPath(roadmap, [selectedParent.id]).map((node) => node.name).join(" › ")
+    : "";
+
+  const getAllocatedPercentage = (parentId: string | null) => {
+    const siblings = parentId === null
+      ? roadmap.sources.filter((node) => node.parentId === null)
+      : roadmap.childrenByParent.get(parentId) ?? [];
+    return siblings.reduce((total, node) =>
+      total + (node.id === editingCoreNetwork?.id ? 0 : node.percentage), 0);
+  };
 
   // Shake animation shared value
   const shakeOffset = useSharedValue(0);
@@ -90,157 +109,119 @@ export default function CoreNetworkModal() {
   };
 
   useEffect(() => {
-    if (isCoreNetworkModalOpen) {
-      idempotencyKeyRef.current = generateUUID();
-      if (editingCoreNetwork) {
-        setName(editingCoreNetwork.name);
-        setDescription(editingCoreNetwork.description || "");
-        setPercentage(editingCoreNetwork.percentage.toString());
-        setSelectedParentId(editingCoreNetwork.parentId);
-        setSelectedMacroAssetId(editingCoreNetwork.macroAssetId);
-        setSelectedType(editingCoreNetwork.type);
-        loadFormData(editingCoreNetwork.macroAssetId);
-      } else {
-        loadFormData();
-      }
-    }
-  }, [isCoreNetworkModalOpen, networkUpdateTrigger, editingCoreNetwork]);
+    if (!isCoreNetworkModalOpen) return;
+    idempotencyKeyRef.current = generateUUID();
+    setName(editingCoreNetwork?.name ?? "");
+    setDescription(editingCoreNetwork?.description ?? "");
+    setPercentage(editingCoreNetwork?.percentage.toString() ?? "");
+    setSelectedParentId(editingCoreNetwork?.parentId ?? null);
+    setSelectedMacroAssetId(editingCoreNetwork?.macroAssetId ?? "");
+    setSelectedType(editingCoreNetwork?.type ?? null);
+  }, [isCoreNetworkModalOpen, editingCoreNetwork]);
 
-  const loadFormData = async (defaultAssetId?: string) => {
+  useEffect(() => {
+    if (!isCoreNetworkModalOpen) return;
+    let active = true;
     setLoading(true);
-    const [assetsRes, networkRes] = await Promise.all([
-      fetchMacroAssets(),
-      fetchCoreNetworks(),
-    ]);
+    setLoadFailed(false);
 
-    if (assetsRes.ok) {
-      setMacroAssets(assetsRes.value);
-      if (assetsRes.value.length > 0 && !defaultAssetId && !selectedMacroAssetId) {
-        setSelectedMacroAssetId(assetsRes.value[0]!.id);
-      } else if (defaultAssetId) {
-        setSelectedMacroAssetId(defaultAssetId);
+    const loadFormData = async () => {
+      const [assetsRes, networkRes] = await Promise.all([fetchMacroAssets(), fetchCoreNetworks()]);
+      if (!active) return;
+      if (assetsRes.ok && networkRes.ok) {
+        setMacroAssets(assetsRes.value);
+        setNetworkNodes(networkRes.value);
+        setSelectedMacroAssetId((current) => current || (assetsRes.value[0]?.id ?? ""));
+      } else {
+        setLoadFailed(true);
       }
-    }
-    if (networkRes.ok) {
-      // Exclude the current node itself from selector choices when editing to prevent cyclic parenting
-      const nodes = editingCoreNetwork
-        ? networkRes.value.filter((n) => n.id !== editingCoreNetwork.id)
-        : networkRes.value;
-      setNetworkNodes(nodes);
-    }
-    setLoading(false);
-  };
+      setLoading(false);
+    };
 
-  const resetForm = () => {
-    setName("");
-    setDescription("");
-    setPercentage("");
-    setSelectedParentId(null);
-    setSelectedType(null);
-    if (macroAssets.length > 0) {
-      setSelectedMacroAssetId(macroAssets[0]!.id);
-    } else {
-      setSelectedMacroAssetId("");
-    }
+    void loadFormData();
+    return () => { active = false; };
+  }, [isCoreNetworkModalOpen, networkUpdateTrigger, editingCoreNetwork, loadAttempt]);
+
+  const showValidationError = (message: string) => {
+    triggerErrorEffects();
+    toastStore.show(message, "error");
   };
 
   const handleSave = async () => {
-    if (isSubmittingRef.current) return;
-    isSubmittingRef.current = true;
-    if (saving) {
-      isSubmittingRef.current = false;
-      return;
-    }
+    if (isSubmittingRef.current || loading || loadFailed) return;
     if (!selectedMacroAssetId) {
-      triggerErrorEffects();
-      toastStore.show("Macro Asset selection is required.", "error");
-      isSubmittingRef.current = false;
+      showValidationError("Macro Asset selection is required.");
       return;
     }
     if (!name.trim()) {
-      triggerErrorEffects();
-      toastStore.show("Name is required.", "error");
-      isSubmittingRef.current = false;
+      showValidationError("Name is required.");
       return;
     }
 
-    const pct = parseFloat(percentage);
-    if (isNaN(pct) || pct < 0 || pct > 100) {
-      triggerErrorEffects();
-      toastStore.show("Percentage must be a number between 0 and 100.", "error");
-      isSubmittingRef.current = false;
+    const pct = Number(percentage);
+    if (!percentage.trim() || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+      showValidationError("Percentage must be a number between 0 and 100.");
       return;
     }
 
-    // Limit check: children sum must not exceed parent's absolute percentage (matching backend)
-    let maxAllowed = 100;
-    let allocatedSum = 0;
-    if (selectedParentId) {
-      const parentNode = networkNodes.find((n) => n.id === selectedParentId);
-      if (!parentNode) {
-        triggerErrorEffects();
-        toastStore.show("Selected parent node not found.", "error");
-        isSubmittingRef.current = false;
+    const parentChanged = selectedParentId !== editingCoreNetwork?.parentId;
+    const allocationChanged = pct !== editingCoreNetwork?.percentage;
+    if (parentChanged || allocationChanged) {
+      if (selectedParentId !== null && (!selectedParent || branchIds?.has(selectedParentId))) {
+        showValidationError(Strings.networkParentUnavailable);
         return;
       }
-      maxAllowed = parentNode.percentage; // Limit is the parent's absolute percentage
-      const siblings = networkNodes.filter(
-        (n) => n.parentId === selectedParentId && (!editingCoreNetwork || n.id !== editingCoreNetwork.id)
-      );
-      allocatedSum = siblings.reduce((sum, n) => sum + n.percentage, 0);
-    } else {
-      const roots = networkNodes.filter(
-        (n) => n.parentId === null && (!editingCoreNetwork || n.id !== editingCoreNetwork.id)
-      );
-      allocatedSum = roots.reduce((sum, n) => sum + n.percentage, 0);
+      const limit = selectedParent?.percentage ?? 100;
+      const allocated = getAllocatedPercentage(selectedParentId);
+      if (allocated + pct > limit) {
+        showValidationError(Strings.networkAllocationExceedsLimit(limit - allocated));
+        return;
+      }
     }
 
-    if (allocatedSum + pct > maxAllowed) {
-      triggerErrorEffects();
-      toastStore.show(
-        `Allocation exceeds limit. Max remaining available is ${maxAllowed - allocatedSum}%.`,
-        "error"
-      );
-      isSubmittingRef.current = false;
+    if (editingCoreNetwork && pct < editingCoreNetwork.percentage && pct < getAllocatedPercentage(editingCoreNetwork.id)) {
+      showValidationError(Strings.networkAllocationBelowChildren);
       return;
     }
 
+    const trimmedName = name.trim();
+    const trimmedDescription = description.trim() || undefined;
+    isSubmittingRef.current = true;
     setSaving(true);
-    let res;
-    if (editingCoreNetwork) {
-      res = await updateCoreNetwork(editingCoreNetwork.id, {
-        name: name.trim(),
-        description: description.trim() || undefined,
-        percentage: pct,
-        type: selectedType,
-      }, idempotencyKeyRef.current);
-    } else {
-      res = await createCoreNetwork({
-        macroAssetId: selectedMacroAssetId,
-        parentId: selectedParentId,
-        name: name.trim(),
-        description: description.trim() || undefined,
-        percentage: pct,
-        type: selectedType,
-      }, idempotencyKeyRef.current);
-    }
+    try {
+      const res = editingCoreNetwork
+        ? await updateCoreNetwork(editingCoreNetwork.id, {
+            macroAssetId: selectedMacroAssetId !== editingCoreNetwork.macroAssetId ? selectedMacroAssetId : undefined,
+            parentId: parentChanged ? selectedParentId : undefined,
+            name: trimmedName !== editingCoreNetwork.name ? trimmedName : undefined,
+            description: trimmedDescription !== editingCoreNetwork.description ? trimmedDescription : undefined,
+            percentage: allocationChanged ? pct : undefined,
+            type: selectedType !== editingCoreNetwork.type ? selectedType : undefined,
+          }, generateUUID())
+        : await createCoreNetwork({
+            macroAssetId: selectedMacroAssetId,
+            parentId: selectedParentId,
+            name: trimmedName,
+            description: trimmedDescription,
+            percentage: pct,
+            type: selectedType,
+          }, idempotencyKeyRef.current);
 
-    if (res.ok) {
-      toastStore.show("Core Network Node created successfully!", "success");
-      triggerNetworkUpdate();
-      resetForm();
-      closeCoreNetworkModal();
-    } else {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      toastStore.show(res.error || "Failed to create core network node", "error");
+      if (res.ok) {
+        toastStore.show(editingCoreNetwork ? Strings.networkUpdateSuccess : "Core Network Node created successfully!", "success");
+        closeCoreNetworkModal();
+        triggerNetworkUpdate();
+      } else {
+        showValidationError(res.error || (editingCoreNetwork ? Strings.networkUpdateError : "Failed to create core network node"));
+      }
+    } finally {
+      setSaving(false);
+      isSubmittingRef.current = false;
     }
-    setSaving(false);
-    isSubmittingRef.current = false;
   };
 
   const handleClose = () => {
-    resetForm();
-    closeCoreNetworkModal();
+    if (!isSubmittingRef.current) closeCoreNetworkModal();
   };
 
   const switchToMacroAsset = () => {
@@ -261,10 +242,21 @@ export default function CoreNetworkModal() {
         <View className={ModalClasses.loading}>
           <ActivityIndicator size="large" color={Colors.actionPrimary} />
         </View>
+      ) : loadFailed ? (
+        <View className={ModalClasses.emptyState}>
+          <Text className="text-xs font-bold text-textSecondary">{Strings.networkOptionsLoadError}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => setLoadAttempt((attempt) => attempt + 1)}
+            className={`${ModalClasses.secondaryButton} px-4 mt-3`}
+          >
+            <Text className={ModalClasses.secondaryActionLabel}>{Strings.networkRetryLoading}</Text>
+          </TouchableOpacity>
+        </View>
       ) : macroAssets.length === 0 ? (
         <View className={ModalClasses.emptyState}>
           <View className={`${ModalClasses.warningPanel} mb-6`}>
-            <AlertTriangle size={Sizes.iconSmall} color={Colors.warning} style={{ marginRight: 10, marginTop: 1 }} strokeWidth={2.5} />
+            <AlertTriangle size={Sizes.iconSmall} color={Colors.warning} style={{ marginRight: 10, marginTop: 1 }} strokeWidth={Sizes.strokeMedium} />
             <View className="flex-1">
               <Text className={ModalClasses.warningTitle} style={{ color: Colors.warning }}>
                 No Macro Assets Found
@@ -291,124 +283,100 @@ export default function CoreNetworkModal() {
             {/* Macro Asset Selector */}
             <View>
               <Text className={ModalClasses.fieldLabel}>
-                Select Bank Bucket (Macro Asset) *
+                {Strings.networkPickBank}
               </Text>
-              {editingCoreNetwork ? (
-                <View className="border border-borderLight rounded-xl px-4 py-3 bg-backgroundLight/50 flex-row items-center">
-                  <View
-                    className="w-2.5 h-2.5 rounded-full mr-2"
-                    style={{ backgroundColor: macroAssets.find((a) => a.id === selectedMacroAssetId)?.colorCode || Colors.textSecondary }}
-                  />
-                  <Text className="text-xs font-bold text-textPrimary uppercase">
-                    {macroAssets.find((a) => a.id === selectedMacroAssetId)?.bankName || "Unknown Bank"} - {macroAssets.find((a) => a.id === selectedMacroAssetId)?.purpose || ""}
-                  </Text>
-                </View>
-              ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-                  {macroAssets.map((asset) => {
-                    const isSelected = selectedMacroAssetId === asset.id;
-                    return (
-                      <TouchableOpacity
-                        key={asset.id}
-                        onPress={() => setSelectedMacroAssetId(asset.id)}
-                        className={`border rounded-xl px-3 py-2 mr-2 flex-row items-center ${
-                          isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
-                        }`}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
+                {macroAssets.map((asset) => {
+                  const isSelected = selectedMacroAssetId === asset.id;
+                  const label = `${asset.bankName} - ${asset.purpose}`;
+                  return (
+                    <TouchableOpacity
+                      key={asset.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setSelectedMacroAssetId(asset.id)}
+                      className={`border rounded-xl px-3 py-2 mr-2 flex-row items-center ${
+                        isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
+                      }`}
+                    >
+                      <View
+                        className="w-2.5 h-2.5 rounded-full mr-2"
+                        style={{ backgroundColor: asset.colorCode || Colors.textSecondary }}
+                      />
+                      <Text
+                        style={{ color: isSelected ? Colors.background : Colors.textPrimary }}
+                        className="text-xs font-bold"
                       >
-                        <View
-                          className="w-2.5 h-2.5 rounded-full mr-2"
-                          style={{ backgroundColor: asset.colorCode || Colors.textSecondary }}
-                        />
-                        <Text
-                          style={{ color: isSelected ? Colors.background : Colors.textPrimary }}
-                          className="text-xs font-bold"
-                        >
-                          {asset.bankName} - {asset.purpose}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              )}
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
             </View>
 
             {/* Parent Node Selector */}
             <View className={ModalClasses.formField}>
               <Text className={ModalClasses.fieldLabel}>
-                Parent Routing Node (Tree Structure)
+                {Strings.networkPickParent}
               </Text>
-              {editingCoreNetwork ? (
-                <View className="border border-borderLight rounded-xl px-4 py-3 bg-backgroundLight/50">
-                  <Text className="text-xs font-bold text-textPrimary uppercase">
-                    {selectedParentId 
-                      ? networkNodes.find((n) => n.id === selectedParentId)?.name || "Parent Node"
-                      : "Root Node (None)"}
-                  </Text>
-                </View>
-              ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-                  <TouchableOpacity
-                    onPress={() => setSelectedParentId(null)}
-                    className={`${ModalClasses.selectionCard} ${
-                      selectedParentId === null ? ModalClasses.selectedOption : ModalClasses.unselectedOption
-                    }`}
+              {parentPath ? <Text className="text-xs text-textSecondary mb-1">{parentPath}</Text> : null}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={Strings.networkRootOption}
+                  accessibilityState={{ selected: selectedParentId === null }}
+                  onPress={() => setSelectedParentId(null)}
+                  className={`${ModalClasses.selectionCard} ${
+                    selectedParentId === null ? ModalClasses.selectedOption : ModalClasses.unselectedOption
+                  }`}
+                >
+                  <Text
+                    style={{ color: selectedParentId === null ? Colors.background : Colors.textPrimary }}
+                    className={`${ModalClasses.selectionCardTitle} uppercase tracking-wider`}
                   >
-                    <Text
-                      style={{ color: selectedParentId === null ? Colors.background : Colors.textPrimary }}
-                      className="text-xs font-black uppercase tracking-wider"
+                    {Strings.networkRootOption}
+                  </Text>
+                  <Text
+                    style={{ color: selectedParentId === null ? `${Colors.background}b0` : Colors.textSecondary }}
+                    className={ModalClasses.selectionCardDetail}
+                  >
+                    {Strings.networkAllocationSummary(getAllocatedPercentage(null), 100)}
+                  </Text>
+                </TouchableOpacity>
+                {parentOptions.map((node) => {
+                  const isSelected = selectedParentId === node.id;
+                  const bankName = macroAssets.find((asset) => asset.id === node.macroAssetId)?.bankName ?? Strings.networkUnknownBank;
+                  const label = `${bankName} • ${node.name}`;
+
+                  return (
+                    <TouchableOpacity
+                      key={node.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setSelectedParentId(node.id)}
+                      className={`${ModalClasses.selectionCard} ${
+                        isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
+                      }`}
                     >
-                      Root Node (None)
-                    </Text>
-                    {(() => {
-                      const roots = networkNodes.filter((n) => n.parentId === null);
-                      const allocatedPct = roots.reduce((sum, n) => sum + n.percentage, 0);
-                      const remainingPct = 100 - allocatedPct;
-                      return (
-                        <Text
-                          style={{ color: selectedParentId === null ? `${Colors.background}b0` : Colors.textSecondary }}
-                          className={ModalClasses.selectionCardDetail}
-                        >
-                          Allocated: {allocatedPct}% / 100% (Avail: {remainingPct}%)
-                        </Text>
-                      );
-                    })()}
-                  </TouchableOpacity>
-                  {networkNodes.map((node) => {
-                    const isSelected = selectedParentId === node.id;
-                    const asset = macroAssets.find((a) => a.id === node.macroAssetId);
-                    const bankName = asset ? asset.bankName : "Unknown Bank";
-                    
-                    // Calculate child allocation of this node
-                    const children = networkNodes.filter((n) => n.parentId === node.id);
-                    const allocatedPct = children.reduce((sum, n) => sum + n.percentage, 0);
-                    const limit = node.percentage;
-                    const remainingPct = limit - allocatedPct;
-                    
-                    return (
-                      <TouchableOpacity
-                        key={node.id}
-                        onPress={() => setSelectedParentId(node.id)}
-                        className={`${ModalClasses.selectionCard} ${
-                          isSelected ? ModalClasses.selectedOption : ModalClasses.unselectedOption
-                        }`}
+                      <Text
+                        style={{ color: isSelected ? Colors.background : Colors.textPrimary }}
+                        className={ModalClasses.selectionCardTitle}
                       >
-                        <Text
-                          style={{ color: isSelected ? Colors.background : Colors.textPrimary }}
-                          className={ModalClasses.selectionCardTitle}
-                        >
-                          {bankName} • {node.name}
-                        </Text>
-                        <Text
-                          style={{ color: isSelected ? `${Colors.background}b0` : Colors.textSecondary }}
-                          className={ModalClasses.selectionCardDetail}
-                        >
-                          Allocated: {allocatedPct}% / {limit}% (Avail: {remainingPct}%)
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              )}
+                        {label}
+                      </Text>
+                      <Text
+                        style={{ color: isSelected ? `${Colors.background}b0` : Colors.textSecondary }}
+                        className={ModalClasses.selectionCardDetail}
+                      >
+                        {Strings.networkAllocationSummary(getAllocatedPercentage(node.id), node.percentage)}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
             </View>
 
             {/* Node Name */}
@@ -496,6 +464,8 @@ export default function CoreNetworkModal() {
             
             <TouchableOpacity
               onPress={handleSave}
+              accessibilityRole="button"
+              accessibilityLabel={editingCoreNetwork ? "Update Node" : "Create Node"}
               disabled={saving}
               className={`flex-1 ${ModalClasses.actionButton} ml-3`}
               style={{ backgroundColor: Colors.actionPrimary }}

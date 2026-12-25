@@ -59,6 +59,20 @@ export const Strings = {
   // Common Validations & Forms
   validationAmountPositive: "Amount must be a positive number.",
   validationCoreNetworkRequired: "Core Network selection is required.",
+  networkOptionsLoadError: "Couldn’t load bank buckets and routing nodes.",
+  networkRetryLoading: "Retry",
+  networkPickBank: "Select Bank Bucket (Macro Asset) *",
+  networkPickParent: "Parent Routing Node",
+  networkRootOption: "Root Node (None)",
+  networkUnknownBank: "Unknown Bank",
+  networkAllocationSummary: (allocated: number, limit: number) =>
+    `Allocated: ${allocated}% / ${limit}% (Avail: ${limit - allocated}%)`,
+  networkParentUnavailable: "Select an available parent outside this node’s branch.",
+  networkAllocationExceedsLimit: (remaining: number) =>
+    `Allocation exceeds limit. Max remaining available is ${remaining}%.`,
+  networkAllocationBelowChildren: "Allocation must cover the percentages already assigned to child nodes.",
+  networkUpdateSuccess: "Core Network node updated.",
+  networkUpdateError: "Failed to update core network node.",
   validationNameRequired: "Name is required.",
   validationCardNameRequired: "Card Name is required.",
   validationCreditLimitPositive: "Credit Limit must be a positive number.",

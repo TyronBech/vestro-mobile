@@ -44,6 +44,23 @@ export function getNetworkPath(
   return path.reverse();
 }
 
+export function getNetworkBranchIds(
+  { childrenByParent }: ReturnType<typeof indexNetwork>,
+  nodeId: string,
+): Set<string> {
+  const branchIds = new Set<string>();
+  const pending = [nodeId];
+  while (pending.length > 0) {
+    const id = pending.pop()!;
+    if (branchIds.has(id)) continue;
+    branchIds.add(id);
+    for (const child of childrenByParent.get(id) ?? []) {
+      pending.push(child.id);
+    }
+  }
+  return branchIds;
+}
+
 export function usesDarkNetworkLogoTile(bankName?: string): boolean {
   const name = bankName?.toLowerCase().replace(/[\s-]/g, "");
   return name === "maya" || name === "mayabank" || name === "gotyme" || name === "gotymebank";
