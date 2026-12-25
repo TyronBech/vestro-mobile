@@ -184,6 +184,8 @@ export interface CreateCoreNetworkParams {
 }
 
 export interface UpdateCoreNetworkParams {
+  macroAssetId?: string;
+  parentId?: string | null;
   name?: string;
   description?: string;
   percentage?: number;
