@@ -355,7 +355,11 @@ export default function ProfileScreen() {
       >
         {/* Header */}
         <View className="items-center mb-8 mt-4">
-          <Text className="text-3xl font-black tracking-widest text-textPrimary uppercase">
+          <Text
+            className="self-stretch text-center text-3xl font-black tracking-widest text-textPrimary uppercase"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
             PROFILE
           </Text>
           <Text className="text-xs uppercase tracking-widest text-textMuted mt-1">

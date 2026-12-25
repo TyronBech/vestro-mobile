@@ -58,6 +58,117 @@ test('recovers to the nearest surviving ancestor or the entry view after refresh
   assert.deepEqual(getNetworkPath(indexNetwork([payroll, utilities, otherSource]), previousPath), [utilities]);
 });
 
+test('rebuilds the breadcrumb after an ancestor moves and keeps the selected descendant', () => {
+  const moved = { ...bills, parentId: otherSource.id };
+  const roadmap = indexNetwork([payroll, otherSource, moved, utilities, buffer]);
+
+  assert.deepEqual(getNetworkPath(roadmap, [payroll.id, bills.id, utilities.id, buffer.id]), [
+    otherSource, moved, utilities, buffer,
+  ]);
+  assert.deepEqual(roadmap.childrenByParent.get(bills.id), [utilities]);
+  assert.equal(roadmap.childrenByParent.has(payroll.id), false);
+});
+
+test('Edit Network selects the current bank and parent and saves a different bank and route', async () => {
+  const bank = { id: 'bank', bankName: 'Bank A', purpose: 'Payroll' };
+  const otherBank = { id: 'new-bank', bankName: 'Bank B', purpose: 'Bills' };
+  const parent = { ...payroll, name: 'Payroll', percentage: 80, macroAssetId: bank.id };
+  const edited = { ...bills, name: 'Bills', percentage: 20, macroAssetId: bank.id, type: null };
+  const destination = { ...savings, parentId: parent.id, name: 'Savings', percentage: 30, macroAssetId: bank.id };
+  const child = { ...utilities, name: 'Utilities', percentage: 10, macroAssetId: bank.id };
+  const grandchild = { ...buffer, name: 'Buffer', percentage: 5, macroAssetId: bank.id };
+  const effects = [];
+  const state = [];
+  const refs = [];
+  const requests = [];
+  let stateIndex = 0;
+  let refIndex = 0;
+  let initialized = false;
+  let refreshed = false;
+
+  const { default: Modal } = loadModule('src/components/core-network-modal.tsx', {
+    react: {
+      ...React,
+      useEffect(effect) { if (!initialized) effects.push(effect); },
+      useRef(initial) { return refs[refIndex++] ??= { current: initial }; },
+      useState(initial) {
+        const index = stateIndex++;
+        if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
+        return [state[index], (value) => {
+          state[index] = typeof value === 'function' ? value(state[index]) : value;
+        }];
+      },
+    },
+    'react-native': Object.fromEntries(
+      ['View', 'Text', 'TextInput', 'TouchableOpacity', 'ActivityIndicator', 'ScrollView']
+        .map((name) => [name, name]),
+    ),
+    'react-native-reanimated': {
+      default: { View: 'AnimatedView' }, useSharedValue: () => ({ value: 0 }), useAnimatedStyle: () => ({}),
+    },
+    'lucide-react-native': { ChartNetwork: 'ChartNetwork', AlertTriangle: 'AlertTriangle' },
+    './flat-modal': { default: 'FlatModal' },
+    'expo-haptics': { notificationAsync: async () => {}, NotificationFeedbackType: {} },
+    '../store/ui-store': {
+      useUIStore: () => ({
+        isCoreNetworkModalOpen: true, editingCoreNetwork: edited, networkUpdateTrigger: 0,
+        triggerNetworkUpdate: () => { refreshed = true; }, closeCoreNetworkModal() {},
+      }),
+    },
+    '../store/toast-store': { useToastStore: () => ({ show() {} }) },
+    '../services/api/endpoints/core-networks': {
+      fetchCoreNetworks: async () => ({ ok: true, value: [parent, edited, destination, child, grandchild] }),
+      updateCoreNetwork: async (id, changes) => {
+        requests.push({ id, changes: JSON.parse(JSON.stringify(changes)) });
+        return { ok: true };
+      },
+    },
+    '../services/api/endpoints/macro-assets': {
+      fetchMacroAssets: async () => ({ ok: true, value: [bank, otherBank] }),
+    },
+    '../../constants/colors': { Colors: {} },
+    '../../constants/design': loadModule('constants/design.ts'),
+    '../../constants/sizes': loadModule('constants/sizes.ts'),
+    '../../constants/string': loadModule('constants/string.ts'),
+    '../utils/uuid': { generateUUID: () => 'request-id' },
+    '../utils/network-roadmap': loadModule('src/utils/network-roadmap.ts'),
+  });
+
+  function render() {
+    stateIndex = 0;
+    refIndex = 0;
+    return Modal();
+  }
+  function elements(element = render()) {
+    if (!React.isValidElement(element)) return [];
+    return [element, ...React.Children.toArray(element.props.children).flatMap(elements)];
+  }
+  function button(label) {
+    return elements().find(({ type, props }) => type === 'TouchableOpacity' && props.accessibilityLabel === label);
+  }
+
+  render();
+  initialized = true;
+  effects.forEach((effect) => effect());
+  await new Promise(setImmediate);
+
+  assert.equal(button('Bank A - Payroll')?.props.accessibilityState.selected, true);
+  assert.equal(button('Bank A • Payroll')?.props.accessibilityState.selected, true);
+  assert.ok(elements().some(({ props }) => props.children === 'Allocated: 30% / 80% (Avail: 50%)'));
+  assert.equal(button('Bank A • Bills'), undefined);
+  assert.equal(button('Bank A • Utilities'), undefined);
+  assert.equal(button('Bank A • Buffer'), undefined);
+
+  button('Bank B - Bills').props.onPress();
+  button('Bank A • Savings').props.onPress();
+  assert.ok(elements().some(({ props }) => props.children === 'Payroll › Savings'));
+  assert.ok(elements().some(({ props }) => props.children === 'Allocated: 0% / 30% (Avail: 30%)'));
+
+  await button('Update Node').props.onPress();
+  assert.deepEqual(requests, [{ id: edited.id, changes: { macroAssetId: otherBank.id, parentId: destination.id } }]);
+  assert.equal(refreshed, true);
+});
+
 test('uses dark logo tiles for white Maya and GoTyme wordmarks', () => {
   for (const bank of ['Maya', 'Maya Bank', 'GoTyme', ' GoTyme Bank ', 'Go Tyme']) {
     assert.equal(usesDarkNetworkLogoTile(bank), true, bank);
