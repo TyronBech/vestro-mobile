@@ -1,14 +1,15 @@
 import { API_BASE_URL, API_RETRIES, API_TIMEOUT_MS, SECURE_STORE_KEYS, SECURE_STORE_OPTIONS } from "./config";
 import * as SecureStore from "expo-secure-store";
 
-let onTokenRefreshed: ((token: string) => void) | null = null;
-let onUnauthorized: (() => void) | null = null;
+type TokenRefreshHandler = (token: string, requestToken: string) => Promise<void>;
+let onTokenRefreshed: TokenRefreshHandler | null = null;
+let onUnauthorized: ((requestToken?: string) => void) | null = null;
 
-export const setTokenRefreshedCallback = (cb: (token: string) => void) => {
+export const setTokenRefreshedCallback = (cb: TokenRefreshHandler) => {
   onTokenRefreshed = cb;
 };
 
-export const setUnauthorizedCallback = (cb: () => void) => {
+export const setUnauthorizedCallback = (cb: (requestToken?: string) => void) => {
   onUnauthorized = cb;
 };
 
@@ -17,6 +18,7 @@ interface FetchOptions extends RequestInit {
   timeoutMs?: number;
   retries?: number;
   retryDelayMs?: number;
+  publicRequest?: boolean;
 }
 
 type ApiErrorKind = "http" | "timeout" | "network" | "unknown";
@@ -130,22 +132,21 @@ export const apiClient = async <T>(
     "Expires": "0",
   };
 
-  try {
-    const token = await SecureStore.getItemAsync(
-      SECURE_STORE_KEYS.ACCESS_TOKEN,
-      SECURE_STORE_OPTIONS
-    );
-    if (token) {
-      defaultHeaders["Authorization"] = `Bearer ${token}`;
+  let requestToken: string | null = null;
+  if (!options.publicRequest) {
+    try {
+      requestToken = await SecureStore.getItemAsync(SECURE_STORE_KEYS.ACCESS_TOKEN, SECURE_STORE_OPTIONS);
+      if (requestToken) defaultHeaders["Authorization"] = `Bearer ${requestToken}`;
+    } catch {
+      console.error("Failed to retrieve the Vestro session credential");
     }
-  } catch (err) {
-    console.error("Failed to retrieve access token from SecureStore", err);
   }
 
   const {
     timeoutMs: _timeoutMs,
     retries: _retries,
     retryDelayMs: _retryDelayMs,
+    publicRequest: _publicRequest,
     ...restOptions
   } = options;
 
@@ -169,24 +170,19 @@ export const apiClient = async <T>(
 
       // Extract and handle refreshed token
       const refreshedToken = response.headers.get("x-refreshed-token");
-      if (refreshedToken) {
+      if (refreshedToken && requestToken) {
         try {
-          await SecureStore.setItemAsync(
-            SECURE_STORE_KEYS.ACCESS_TOKEN,
-            refreshedToken,
-            SECURE_STORE_OPTIONS
-          );
-          onTokenRefreshed?.(refreshedToken);
-        } catch (e) {
-          console.error("Failed to save refreshed token", e);
+          await onTokenRefreshed?.(refreshedToken, requestToken);
+        } catch {
+          console.error("Failed to save the refreshed session credential");
         }
       }
 
       const data = await parseResponse(response);
 
       if (!response.ok) {
-        if (response.status === 401) {
-          onUnauthorized?.();
+        if (response.status === 401 && requestToken) {
+          onUnauthorized?.(requestToken);
         }
         throw new ApiClientError(
           getErrorMessage(data, "An error occurred during the request."),

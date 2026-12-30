@@ -50,17 +50,18 @@ function elements(tree) {
 function authFixture(storage = {}, authApi = {}) {
   const cache = new Map();
   let unauthorized;
+  let refreshed;
   const mocks = {
     'expo-secure-store': { deleteItemAsync: async () => {}, getItemAsync: async () => 'key', setItemAsync: async () => {}, ...storage },
     '../services/api/config': { SECURE_STORE_KEYS: { ACCESS_TOKEN: 'token', USER_PROFILE: 'profile', BIOMETRIC_KEY: 'biometric' }, SECURE_STORE_OPTIONS: {} },
     '../services/api/endpoints/auth': authApi,
     '../services/api/endpoints/profile': {},
-    '../services/api/client': { setTokenRefreshedCallback() {}, setUnauthorizedCallback(cb) { unauthorized = cb; } },
+    '../services/api/client': { setTokenRefreshedCallback(cb) { refreshed = cb; }, setUnauthorizedCallback(cb) { unauthorized = cb; } },
   };
   const { useAuthStore } = loadModule('src/store/auth-store.ts', mocks, cache);
   const { useUIStore } = loadModule('src/store/ui-store.ts', mocks, cache);
   useAuthStore.setState({ user: { id: 'alice', email: 'alice@example.com' }, accessToken: 'alice-token', isAuthenticated: true });
-  return { auth: useAuthStore, ui: useUIStore, unauthorized: () => unauthorized() };
+  return { auth: useAuthStore, ui: useUIStore, unauthorized: () => unauthorized(), refreshed: (...args) => refreshed(...args) };
 }
 
 test('logout hides protected content before secure storage cleanup completes', async () => {
@@ -346,4 +347,109 @@ test('switching accounts clears the previous account modal and editing reference
   assert.equal(auth.getState().user.id, 'bob');
   assert.equal(ui.getState().isCoreNetworkModalOpen, false);
   assert.equal(ui.getState().editingCoreNetwork, null);
+});
+
+test('a Google callback uses the paired PKCE verifier and leaves authentication to its caller', async (t) => {
+  const browserResults = [
+    { type: 'success', url: 'vestro://google-auth?code=test-code' },
+    { type: 'cancel' },
+    { type: 'success', url: 'vestro://other-route?code=test-code' },
+  ];
+  const opened = [];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true, json: async () => ({ access_token: 'fixture-token' }),
+  }));
+  const { verifyWithGoogle } = loadModule('src/services/google-auth.ts', {
+    'expo-linking': {
+      createURL: () => 'vestro://google-auth',
+      parse: (url) => ({ queryParams: { code: new URL(url).searchParams.get('code') } }),
+    },
+    'expo-web-browser': {
+      maybeCompleteAuthSession() {},
+      openAuthSessionAsync: async (url) => {
+        opened.push(new URL(url));
+        return browserResults.shift();
+      },
+    },
+    './api/endpoints/auth': { apiCreateGooglePkce: async () => ({ data: { verifier: 'fixture-verifier', challenge: 'fixture-challenge' } }) },
+    './supabase': { supabaseAuthConfig: { url: 'https://auth.example.test', anonKey: 'fixture-public-key' } },
+  });
+
+  assert.equal(await verifyWithGoogle(), 'fixture-token');
+  assert.equal(opened[0].searchParams.get('provider'), 'google');
+  assert.equal(opened[0].searchParams.get('code_challenge_method'), 's256');
+  assert.equal(opened[0].searchParams.get('code_challenge'), 'fixture-challenge');
+  const [url, request] = fetch.mock.calls[0].arguments;
+  assert.equal(url, 'https://auth.example.test/auth/v1/token?grant_type=pkce');
+  assert.deepEqual(JSON.parse(request.body), { auth_code: 'test-code', code_verifier: 'fixture-verifier' });
+
+  assert.equal(await verifyWithGoogle(), null);
+  await assert.rejects(verifyWithGoogle(), /did not complete/);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('native Google callbacks do not replace protected navigation', () => {
+  const { redirectSystemPath } = loadModule('app/+native-intent.ts', {
+    'expo-linking': { parse: (url) => {
+      const parsed = new URL(url);
+      return { hostname: parsed.hostname, path: parsed.pathname };
+    } },
+  });
+  assert.equal(redirectSystemPath({ path: 'vestro://google-auth?code=test-code', initial: false }), null);
+  assert.equal(redirectSystemPath({ path: 'vestro://profile', initial: false }), 'vestro://profile');
+});
+
+test('a late authenticated token refresh cannot restore disconnected credentials', async () => {
+  const written = [];
+  const { auth, refreshed } = authFixture({ setItemAsync: async (key, value) => written.push({ key, value }) });
+  await auth.getState().logout();
+  await refreshed('replacement-token', 'alice-token');
+  assert.equal(auth.getState().accessToken, null);
+  assert.deepEqual(written, []);
+});
+
+test('Google fallback unlocks a passwordless session and resumes its draft in place', async () => {
+  const { auth, ui } = authFixture();
+  const verifiedUser = { id: 'alice', email: 'alice@example.com', hasPassword: false, hasGoogleSignIn: true };
+  auth.setState({ user: verifiedUser, isSessionLocked: true });
+  ui.getState().openCashFlowModal();
+  const requests = [];
+  let resolveUnlocked;
+  const unlocked = new Promise((resolve) => { resolveUnlocked = resolve; });
+  const toast = { show: (message) => { if (message === 'Welcome back!') resolveUnlocked(); } };
+  const useAuthStore = Object.assign(() => auth.getState(), { getState: auth.getState });
+  const { default: SessionLockScreen } = loadModule('src/components/session-lock-screen.tsx', {
+    react: { ...hooks, useCallback: (callback) => callback, useRef: (value) => ({ current: value }) },
+    'react-native': { ...native, TextInput: 'TextInput', AppState: {} },
+    'expo-local-authentication': {},
+    'expo-haptics': {},
+    'react-native-reanimated': {
+      default: { View: 'AnimatedView' }, __esModule: true,
+      useSharedValue: (value) => ({ value }), useAnimatedStyle: () => ({}),
+    },
+    'lucide-react-native': new Proxy({}, { get: (_target, name) => String(name) }),
+    'expo-secure-store': {},
+    '../services/api/config': { SECURE_STORE_KEYS: {}, SECURE_STORE_OPTIONS: {} },
+    '../store/auth-store': { useAuthStore },
+    '../store/toast-store': { useToastStore: () => toast },
+    '../services/google-auth': { verifyWithGoogle: async () => 'google-fixture' },
+    '../services/api/endpoints/auth': {
+      async apiVerifySupabase(request) {
+        requests.push(request);
+        return { data: { token: 'fresh-session', user: verifiedUser } };
+      },
+    },
+    './start-engine-card': { default: () => null, __esModule: true },
+  });
+
+  const tree = elements(SessionLockScreen());
+  assert.equal(tree.some((element) => element.type === 'TextInput'), false);
+  const google = tree.find((element) => element.type === 'TouchableOpacity' &&
+    element.props.children?.props?.children === 'Continue with Google');
+  assert.ok(google);
+  google.props.onPress();
+  await unlocked;
+  assert.deepEqual(requests, [{ supabaseToken: 'google-fixture', expectedUserId: 'alice' }]);
+  assert.equal(auth.getState().isSessionLocked, false);
+  assert.equal(ui.getState().isCashFlowModalOpen, true);
 });

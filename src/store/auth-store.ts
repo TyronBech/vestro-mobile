@@ -3,12 +3,12 @@ import * as SecureStore from "expo-secure-store";
 import { apiLogin, apiSignup, apiVerifySupabase, apiForgotPassword, apiResetPassword, apiBiometricLogin, apiLoginWith2fa } from "../services/api/endpoints/auth";
 import { fetchProfile } from "../services/api/endpoints/profile";
 import { SECURE_STORE_KEYS, SECURE_STORE_OPTIONS } from "../services/api/config";
-import { AuthState, UserResponse } from "../types";
+import { AuthState, LoginResult, UserResponse } from "../types";
 import { setTokenRefreshedCallback, setUnauthorizedCallback } from "../services/api/client";
 import { useUIStore } from "./ui-store";
 import { useToastStore } from "./toast-store";
 
-let activeGoogleLoginPromise: Promise<{ requires2fa: boolean; user: UserResponse | null }> | null = null;
+let activeGoogleLoginPromise: Promise<LoginResult> | null = null;
 
 // A new login must not write credentials while an earlier logout is deleting them.
 let authStorageQueue: Promise<unknown> = Promise.resolve();
@@ -23,7 +23,7 @@ async function saveCredentials(token: string, user: UserResponse) {
   await SecureStore.setItemAsync(SECURE_STORE_KEYS.USER_PROFILE, JSON.stringify(user), SECURE_STORE_OPTIONS);
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
   isAuthenticated: false,
@@ -104,7 +104,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ loading: true, error: null });
     try {
       const response = await apiLogin(params);
-      const { token, user, requires2fa } = response.data;
+      const { token, user, requires2fa, challengeId } = response.data;
 
       if (token) {
         await serializeAuthStorage(async () => {
@@ -114,7 +114,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         return { requires2fa: false, user };
       } else if (requires2fa) {
         set({ loading: false });
-        return { requires2fa: true, user };
+        return { requires2fa: true, user, challengeId };
       } else {
         set({ loading: false });
         return { requires2fa: false, user: null };
@@ -175,7 +175,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({ loading: true, error: null });
       try {
         const response = await apiVerifySupabase({ supabaseToken });
-        const { token, user, requires2fa } = response.data;
+        const { token, user, requires2fa, challengeId } = response.data;
 
         if (token) {
           await serializeAuthStorage(async () => {
@@ -185,7 +185,7 @@ export const useAuthStore = create<AuthState>((set) => ({
           return { requires2fa: false, user };
         } else if (requires2fa) {
           set({ loading: false });
-          return { requires2fa: true, user };
+          return { requires2fa: true, user, challengeId };
         } else {
           set({ loading: false });
           return { requires2fa: false, user: null };
@@ -242,17 +242,31 @@ export const useAuthStore = create<AuthState>((set) => ({
   refreshProfile: async () => {
     try {
       const response = await fetchProfile();
-      set({ user: response.data });
-      await SecureStore.setItemAsync(
-        SECURE_STORE_KEYS.USER_PROFILE,
-        JSON.stringify(response.data),
-        SECURE_STORE_OPTIONS
-      );
+      await useAuthStore.getState().saveProfile(response.data);
     } catch (err: any) {
       console.error("Failed to refresh profile in auth store", err);
       throw err;
     }
   },
+
+  saveProfile: (profile) => serializeAuthStorage(async () => {
+    const isCurrent = () => {
+      const current = get();
+      return current.isAuthenticated && !current.isSessionLocked && current.user?.id === profile.id;
+    };
+    if (!isCurrent()) return false;
+    set({ user: profile });
+    try {
+      await SecureStore.setItemAsync(
+        SECURE_STORE_KEYS.USER_PROFILE,
+        JSON.stringify(profile),
+        SECURE_STORE_OPTIONS
+      );
+    } catch {
+      console.error("Failed to cache updated profile");
+    }
+    return isCurrent();
+  }),
 
   clearError: () => set({ error: null }),
 
@@ -311,13 +325,19 @@ useAuthStore.subscribe((state, previous) => {
 });
 
 // Register API client callbacks to handle token refresh and auto session lock
-setTokenRefreshedCallback((token) => {
-  useAuthStore.setState({ accessToken: token });
-});
+setTokenRefreshedCallback((token, requestToken) => serializeAuthStorage(async () => {
+  const current = useAuthStore.getState();
+  if (current.accessToken !== requestToken || current.isSessionLocked) return;
+  await SecureStore.setItemAsync(SECURE_STORE_KEYS.ACCESS_TOKEN, token, SECURE_STORE_OPTIONS);
+  const latest = useAuthStore.getState();
+  if (latest.accessToken === requestToken && !latest.isSessionLocked) {
+    useAuthStore.setState({ accessToken: token });
+  }
+}));
 
-setUnauthorizedCallback(() => {
-  if (useAuthStore.getState().isAuthenticated) {
+setUnauthorizedCallback((requestToken) => {
+  const current = useAuthStore.getState();
+  if (current.isAuthenticated && (!requestToken || current.accessToken === requestToken)) {
     useAuthStore.setState({ isSessionLocked: true });
   }
 });
-

@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { View, Text, TouchableOpacity, ScrollView, RefreshControl, Modal, TextInput, Switch, Clipboard, StyleSheet, KeyboardAvoidingView, Platform, Image, ActivityIndicator, Keyboard } from "react-native";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { View, Text, TouchableOpacity, ScrollView, RefreshControl, Modal, TextInput, Switch, Clipboard, StyleSheet, KeyboardAvoidingView, Platform, Image, ActivityIndicator, Keyboard, Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import * as LocalAuthentication from "expo-local-authentication";
@@ -16,6 +16,7 @@ import { Strings } from "../../constants/string";
 import { apiUpdateProfile } from "../../src/services/api/endpoints/profile";
 import { apiEnableBiometrics, apiDisableBiometrics, apiGenerate2fa, apiEnable2fa, apiDisable2fa } from "../../src/services/api/endpoints/auth";
 import { SECURE_STORE_KEYS, SECURE_STORE_OPTIONS } from "../../src/services/api/config";
+import PasswordSettingsModal from "../../src/components/password-settings-modal";
 import { uploadImageToSupabase } from "../../src/utils/upload";
 
 export default function ProfileScreen() {
@@ -27,6 +28,13 @@ export default function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [is2faModalOpen, setIs2faModalOpen] = useState(false);
+  const [passwordModal, setPasswordModal] = useState<"profile" | "disable-biometrics" | "link-google" | null>(null);
+  const [updatingBiometrics, setUpdatingBiometrics] = useState(false);
+  const biometricChangeInProgress = useRef(false);
+
+  useEffect(() => {
+    if (!canShowModal) setPasswordModal(null);
+  }, [canShowModal]);
 
   // Edit fields
   const [editName, setEditName] = useState("");
@@ -160,58 +168,85 @@ export default function ProfileScreen() {
     }
   };
 
+  const disableBiometrics = async () => {
+    const session = useAuthStore.getState();
+    if (!user || session.user?.id !== user.id || session.isSessionLocked || biometricChangeInProgress.current) return;
+    biometricChangeInProgress.current = true;
+    setUpdatingBiometrics(true);
+    try {
+      await apiDisableBiometrics();
+      const current = useAuthStore.getState().user;
+      if (current?.id !== user.id) return;
+      await SecureStore.deleteItemAsync(SECURE_STORE_KEYS.BIOMETRIC_KEY, SECURE_STORE_OPTIONS).catch(() => {});
+      setHasLocalBiometricKey(false);
+      await useAuthStore.getState().saveProfile({ ...current, biometricsEnabled: false });
+      toast.show("Biometrics disabled", "success");
+    } catch (err: any) {
+      toast.show(err.message || "Failed to disable biometrics", "error");
+    } finally {
+      biometricChangeInProgress.current = false;
+      setUpdatingBiometrics(false);
+    }
+  };
+
+  const handlePasswordSaved = () => {
+    const alsoDisable = passwordModal === "disable-biometrics";
+    setPasswordModal(null);
+    if (alsoDisable) void disableBiometrics();
+    else toast.show(passwordModal === "link-google" ? "Google account linked" : "Password saved", "success");
+  };
+
   // Toggle biometric status
   const handleBiometricToggle = async (value: boolean) => {
-
+    if (biometricChangeInProgress.current) return;
     if (!value) {
-      // Disabling Biometrics
+      if (user?.hasPassword === false) {
+        Alert.alert("Turn off biometrics?", "Set a password for quick unlock, or use Google to unlock Vestro.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Turn off anyway", onPress: () => { void disableBiometrics(); } },
+          { text: "Set password", onPress: () => setPasswordModal("disable-biometrics") },
+        ]);
+      } else {
+        await disableBiometrics();
+      }
+      return;
+    }
+    // Enabling Biometrics
+    const hasHardware = await LocalAuthentication.hasHardwareAsync();
+    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+
+    if (!hasHardware || !isEnrolled) {
+      toast.show("Biometrics not set up or not supported on this device", "warning");
+      return;
+    }
+
+    // Verify device biometric credentials before enabling on backend
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: "Confirm FaceID/Fingerprint to enable Vestro Biometrics",
+      fallbackLabel: "Use Password",
+      disableDeviceFallback: false,
+    });
+
+    if (result.success) {
       try {
-        await apiDisableBiometrics();
-        await SecureStore.deleteItemAsync(SECURE_STORE_KEYS.BIOMETRIC_KEY, SECURE_STORE_OPTIONS);
+        const response = await apiEnableBiometrics();
+        const { biometricKey } = response.data;
+
+        // Save the enclave key securely on device
+        await SecureStore.setItemAsync(
+          SECURE_STORE_KEYS.BIOMETRIC_KEY,
+          biometricKey,
+          SECURE_STORE_OPTIONS
+        );
+
         await refreshProfile();
-        setHasLocalBiometricKey(false);
-        toast.show("Biometrics disabled", "success");
+        setHasLocalBiometricKey(true);
+        toast.show("Biometrics linked successfully!", "success");
       } catch (err: any) {
-        toast.show(err.message || "Failed to disable biometrics", "error");
+        toast.show(err.message || "Failed to enable biometrics", "error");
       }
     } else {
-      // Enabling Biometrics
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-
-      if (!hasHardware || !isEnrolled) {
-        toast.show("Biometrics not set up or not supported on this device", "warning");
-        return;
-      }
-
-      // Verify device biometric credentials before enabling on backend
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: "Confirm FaceID/Fingerprint to enable Vestro Biometrics",
-        fallbackLabel: "Use Password",
-        disableDeviceFallback: false,
-      });
-
-      if (result.success) {
-        try {
-          const response = await apiEnableBiometrics();
-          const { biometricKey } = response.data;
-
-          // Save the enclave key securely on device
-          await SecureStore.setItemAsync(
-            SECURE_STORE_KEYS.BIOMETRIC_KEY,
-            biometricKey,
-            SECURE_STORE_OPTIONS
-          );
-
-          await refreshProfile();
-          setHasLocalBiometricKey(true);
-          toast.show("Biometrics linked successfully!", "success");
-        } catch (err: any) {
-          toast.show(err.message || "Failed to enable biometrics", "error");
-        }
-      } else {
-        toast.show("Biometrics verification failed", "warning");
-      }
+      toast.show("Biometrics verification failed", "warning");
     }
   };
 
@@ -467,6 +502,37 @@ export default function ProfileScreen() {
           Security Layers
         </Text>
         <View className="border border-borderLight rounded-2xl p-5 bg-background mb-6 space-y-4">
+          {user.hasPassword !== undefined && (
+            <TouchableOpacity accessibilityRole="button" onPress={() => setPasswordModal("profile")}
+              className="flex-row items-center justify-between border-b border-borderLight pb-4 mb-4">
+              <View className="flex-1 mr-4">
+                <View className="flex-row items-center mb-1">
+                  <Key size={Sizes.iconXSmall} color={Colors.textPrimary} strokeWidth={2.5} />
+                  <Text className="text-textPrimary text-xs uppercase tracking-wider font-black ml-2">
+                    {user.hasPassword ? "Change password" : "Set password"}
+                  </Text>
+                </View>
+                <Text className="text-textMuted text-[10px] font-semibold leading-relaxed">
+                  Use a Vestro password for sign-in and session unlock.
+                </Text>
+              </View>
+              <ArrowRight size={Sizes.iconXSmall} color={Colors.textPrimary} />
+            </TouchableOpacity>
+          )}
+
+          {user.hasPassword && user.hasGoogleSignIn === false && (
+            <TouchableOpacity accessibilityRole="button" onPress={() => setPasswordModal("link-google")}
+              className="flex-row items-center justify-between border-b border-borderLight pb-4 mb-4">
+              <View className="flex-1 mr-4">
+                <Text className="text-textPrimary text-xs uppercase tracking-wider font-black">Link Google account</Text>
+                <Text className="text-textMuted text-[10px] font-semibold leading-relaxed mt-1">
+                  Add Google as another way to sign in and unlock Vestro.
+                </Text>
+              </View>
+              <ArrowRight size={Sizes.iconXSmall} color={Colors.textPrimary} />
+            </TouchableOpacity>
+          )}
+
           {/* Biometrics Toggle */}
           <View className="flex-row items-center justify-between border-b border-borderLight pb-4 mb-4">
             <View className="flex-1 mr-4">
@@ -483,6 +549,7 @@ export default function ProfileScreen() {
             <Switch
               value={!!user?.biometricsEnabled && hasLocalBiometricKey}
               onValueChange={handleBiometricToggle}
+              disabled={updatingBiometrics}
               trackColor={{ false: Colors.border, true: Colors.backgroundDark }}
               thumbColor={(user?.biometricsEnabled && hasLocalBiometricKey) ? Colors.actionPrimary : Colors.background}
             />
@@ -520,6 +587,10 @@ export default function ProfileScreen() {
           </Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {passwordModal && canShowModal && (
+        <PasswordSettingsModal key={user.id} user={user} linkGoogle={passwordModal === "link-google"} onClose={() => setPasswordModal(null)} onSaved={handlePasswordSaved} />
+      )}
 
       {/* Edit Profile Modal */}
       <Modal
