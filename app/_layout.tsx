@@ -4,7 +4,6 @@ import { Fragment, useEffect, useState } from "react";
 import { ActivityIndicator, View, Text, Keyboard, AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import * as Linking from "expo-linking";
 import { useAuthStore } from "../src/store/auth-store";
 import { Colors } from "../constants/colors";
 import { usePushNotifications } from "../src/hooks/usePushNotifications";
@@ -82,57 +81,7 @@ export default function RootLayout() {
         setIsReady(true);
       });
 
-    // 2. Setup global deep link handling (warm/background starts)
-    const handleDeepLink = async (event: { url: string }) => {
-      console.log("[Global Deep Link] Received URL:", event.url);
-      
-      // Ignore Expo Dev Client bundle boot URL
-      if (event.url.includes("expo-development-client")) {
-        return;
-      }
-
-      const hash = event.url.split("#")[1];
-      if (hash) {
-        const getParam = (name: string) => {
-          const match = hash.match(new RegExp(`(^|&)${name}=([^&]*)(&|$)`));
-          return match ? decodeURIComponent(match[2]) : null;
-        };
-
-        const token = getParam("access_token");
-        if (token) {
-          console.log("[Global Deep Link] Found token, exchanging...");
-          try {
-            const result = await useAuthStore.getState().loginWithGoogle(token);
-            if (result?.requires2fa && result?.user?.id) {
-              console.log("[Global Deep Link] 2FA required. Redirecting to login...");
-              router.replace({
-                pathname: "/login",
-                params: { requires2fa: "true", tempUserId: result.user.id }
-              });
-            } else {
-              console.log("[Global Deep Link] Login successful, routing to home...");
-              router.replace("/(tabs)/home");
-            }
-          } catch (err) {
-            console.error("[Global Deep Link] Token exchange failed:", err);
-          }
-        }
-      }
-    };
-
-    const subscription = Linking.addEventListener("url", handleDeepLink);
-
-    // Also check if app was opened via deep link on cold start
-    Linking.getInitialURL().then((url) => {
-      if (url) {
-        handleDeepLink({ url });
-      }
-    });
-
-    return () => {
-      subscription.remove();
-    };
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated || !accessToken || isSessionLocked) return;
