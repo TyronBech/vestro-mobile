@@ -11,7 +11,7 @@ import {
   Alert,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import Animated, {
   useSharedValue,
@@ -21,21 +21,16 @@ import Animated, {
 } from "react-native-reanimated";
 import { ArrowLeft, PhilippinePeso, Lock } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import * as WebBrowser from "expo-web-browser";
-import * as Linking from "expo-linking";
 import Svg, { Path } from "react-native-svg";
 import * as SecureStore from "expo-secure-store";
 import { useAuthStore } from "../src/store/auth-store";
 import { APP_NAME, SECURE_STORE_KEYS, SECURE_STORE_OPTIONS } from "../src/services/api/config";
-import { supabase } from "../src/services/supabase";
+import { verifyWithGoogle } from "../src/services/google-auth";
 import Card from "../src/components/card";
 import StartEngineCard from "../src/components/start-engine-card";
 import { Colors } from "../constants/colors";
 import { Strings } from "../constants/string";
 import { Sizes } from "../constants/sizes";
-
-// Handle OAuth redirects in browser sessions
-WebBrowser.maybeCompleteAuthSession();
 
 const GoogleIcon = ({ size = 18 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -62,7 +57,6 @@ const { width } = Dimensions.get("window");
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { requires2fa: paramRequires2fa, tempUserId: paramTempUserId } = useLocalSearchParams<{ requires2fa?: string; tempUserId?: string }>();
   const { login, loginWithGoogle, loginWith2fa, loading, error, clearError } = useAuthStore();
   const insets = useSafeAreaInsets();
 
@@ -71,17 +65,10 @@ export default function LoginScreen() {
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
   const [rateLimitTimeLeft, setRateLimitTimeLeft] = useState<number>(0);
-  const [requires2fa, setRequires2fa] = useState<boolean>(false);
-  const [twoFactorCode, setTwoFactorCode] = useState<string>("");
-  const [tempUserId, setTempUserId] = useState<string>("");
-
-  useEffect(() => {
-    if (paramRequires2fa === "true" && paramTempUserId) {
-      setRequires2fa(true);
-      setTempUserId(paramTempUserId);
-      router.setParams({ requires2fa: undefined, tempUserId: undefined });
-    }
-  }, [paramRequires2fa, paramTempUserId]);
+  const [challengeId, setChallengeId] = useState("");
+  const [twoFactorCode, setTwoFactorCode] = useState("");
+  const [openingGoogle, setOpeningGoogle] = useState(false);
+  const requires2fa = Boolean(challengeId);
 
   // Reanimated shared value for card shake
   const shakeOffset = useSharedValue(0);
@@ -193,8 +180,12 @@ export default function LoginScreen() {
         return;
       }
       try {
-        await loginWith2fa({ userId: tempUserId, token: twoFactorCode });
+        await loginWith2fa({ challengeId, token: twoFactorCode });
       } catch (err: any) {
+        if (err.status === 409) {
+          setChallengeId("");
+          setTwoFactorCode("");
+        }
         triggerErrorEffects();
       } finally {
         isSubmittingRef.current = false;
@@ -202,7 +193,7 @@ export default function LoginScreen() {
       return;
     }
 
-    if (!email.trim() || !password.trim()) {
+    if (!email.trim() || !password) {
       useAuthStore.setState({ error: Strings.validationEmailPassword });
       triggerErrorEffects();
       isSubmittingRef.current = false;
@@ -210,10 +201,10 @@ export default function LoginScreen() {
     }
 
     try {
-      const result = await login({ email: email.trim(), password: password.trim() });
-      if (result?.requires2fa && result?.user?.id) {
-        setTempUserId(result.user.id);
-        setRequires2fa(true);
+      const result = await login({ email: email.trim(), password });
+      if (result.requires2fa && result.challengeId) {
+        setChallengeId(result.challengeId);
+        setPassword("");
         setTwoFactorCode("");
       }
     } catch (err: any) {
@@ -234,77 +225,33 @@ export default function LoginScreen() {
   };
 
   const handleGoogleLogin = async () => {
-    if (rateLimitTimeLeft > 0) return;
-    if (isSubmittingRef.current) return;
+    if (rateLimitTimeLeft > 0 || isSubmittingRef.current) return;
     isSubmittingRef.current = true;
-
+    setOpeningGoogle(true);
     try {
-      const redirectUrl = Linking.createURL("google-auth");
-      console.log("[Google OAuth] Generated redirectUrl:", redirectUrl);
-      
-      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: redirectUrl,
-          skipBrowserRedirect: true,
-        },
-      });
-
-      if (oauthError) {
-        throw oauthError;
-      }
-
-      if (!data?.url) {
-        throw new Error("No authorization URL returned from Supabase.");
-      }
-
-      console.log("[Google OAuth] Opening WebBrowser with data.url:", data.url);
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
-      console.log("[Google OAuth] WebBrowser result:", result);
-
-      if (result.type === "success" && result.url) {
-        const hash = result.url.split("#")[1];
-        if (!hash) {
-          throw new Error("No token returned in callback URL.");
-        }
-        
-        const getParam = (name: string) => {
-          const match = hash.match(new RegExp(`(^|&)${name}=([^&]*)(&|$)`));
-          return match ? decodeURIComponent(match[2]) : null;
-        };
-
-        const supabaseToken = getParam("access_token");
-        if (!supabaseToken) {
-          throw new Error("Access token not found in callback hash.");
-        }
-
-        const googleLoginResult = await loginWithGoogle(supabaseToken);
-
-        if (googleLoginResult?.requires2fa && googleLoginResult?.user?.id) {
-          setTempUserId(googleLoginResult.user.id);
-          setRequires2fa(true);
-          setTwoFactorCode("");
-        }
-      } else if (result.type === "cancel") {
-        // Flow cancelled by user
-      } else {
-        throw new Error(Strings.googleLoginError);
+      const supabaseToken = await verifyWithGoogle();
+      if (!supabaseToken) return;
+      const result = await loginWithGoogle(supabaseToken);
+      if (result.requires2fa && result.challengeId) {
+        setChallengeId(result.challengeId);
+        setTwoFactorCode("");
+        setPassword("");
       }
     } catch (err: any) {
-      console.error("Google OAuth error:", err);
       if (err.status === 429) {
         const expiresAt = Date.now() + 15 * 60 * 1000;
         await SecureStore.setItemAsync(
           SECURE_STORE_KEYS.RATE_LIMIT_EXPIRES_AT,
           expiresAt.toString(),
           SECURE_STORE_OPTIONS
-        ).catch((e) => console.error("Error storing rate limit:", e));
-        setRateLimitTimeLeft(900); // 15 minutes lockout
+        ).catch(() => {});
+        setRateLimitTimeLeft(900);
       } else {
         useAuthStore.setState({ error: err.message || Strings.googleLoginError });
         triggerErrorEffects();
       }
     } finally {
+      setOpeningGoogle(false);
       isSubmittingRef.current = false;
     }
   };
@@ -466,7 +413,7 @@ export default function LoginScreen() {
                 {/* Authorize Button */}
                 <TouchableOpacity
                   onPress={handleLogin}
-                  disabled={loading}
+                  disabled={loading || openingGoogle}
                   className="bg-actionPrimary rounded-2xl py-4 items-center justify-center mt-2 flex-row"
                 >
                   {loading ? (
@@ -499,11 +446,11 @@ export default function LoginScreen() {
                 {/* Google Login Button */}
                 <TouchableOpacity
                   onPress={handleGoogleLogin}
-                  disabled={loading}
+                  disabled={loading || openingGoogle || rateLimitTimeLeft > 0}
                   className="rounded-2xl py-4 items-center justify-center flex-row"
                   style={{ backgroundColor: Colors.background }}
                 >
-                  {loading ? (
+                  {loading || openingGoogle ? (
                     <ActivityIndicator size="small" color={Colors.textPrimary} />
                   ) : (
                     <>
@@ -565,7 +512,7 @@ export default function LoginScreen() {
                 {/* Verify Button */}
                 <TouchableOpacity
                   onPress={handleLogin}
-                  disabled={loading}
+                  disabled={loading || openingGoogle}
                   className="bg-actionPrimary rounded-2xl py-4 items-center justify-center mt-2 flex-row w-full"
                 >
                   {loading ? (
@@ -580,11 +527,11 @@ export default function LoginScreen() {
                 {/* Go Back Button */}
                 <TouchableOpacity
                   onPress={() => {
-                    setRequires2fa(false);
+                    setChallengeId("");
                     setTwoFactorCode("");
                     clearError();
                   }}
-                  disabled={loading}
+                  disabled={loading || openingGoogle}
                   className="mt-4 py-2 items-center"
                 >
                   <Text className="text-background/80 text-xs font-bold uppercase tracking-widest">

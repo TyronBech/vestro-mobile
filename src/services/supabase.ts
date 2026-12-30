@@ -25,6 +25,8 @@ const secureStoreAdapter = {
   },
 };
 
+export const supabaseAuthConfig = { url: supabaseUrl, anonKey: supabaseAnonKey };
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storage: secureStoreAdapter,

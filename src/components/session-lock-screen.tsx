@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, Keyboard } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, StyleSheet, Keyboard, AppState } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as Haptics from "expo-haptics";
 import Animated, { useSharedValue, useAnimatedStyle, withSequence, withTiming } from "react-native-reanimated";
-import { Lock, Fingerprint, ShieldAlert, LogOut, ArrowRight, Eye, EyeOff } from "lucide-react-native";
+import { Lock, Fingerprint, LogOut, ArrowRight, Eye, EyeOff } from "lucide-react-native";
 import { useAuthStore } from "../store/auth-store";
 import { useToastStore } from "../store/toast-store";
-import { apiLogin, apiLoginWith2fa } from "../services/api/endpoints/auth";
+import { verifyWithGoogle } from "../services/google-auth";
+import { apiLogin, apiLoginWith2fa, apiVerifySupabase } from "../services/api/endpoints/auth";
 import { Colors } from "../../constants/colors";
 import { Sizes } from "../../constants/sizes";
 import * as SecureStore from "expo-secure-store";
@@ -18,16 +19,23 @@ export default function SessionLockScreen() {
   const toast = useToastStore();
 
   const isSubmittingRef = useRef(false);
+  const mounted = useRef(true);
+  const hasPrompted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState("");
-  const [requires2fa, setRequires2fa] = useState(false);
-  const [isBiometricSupported, setIsBiometricSupported] = useState(false);
-  const [isBiometricEnrolled, setIsBiometricEnrolled] = useState(false);
+  const [challengeId, setChallengeId] = useState("");
+  const [biometricsAvailable, setBiometricsAvailable] = useState(false);
+  const requires2fa = Boolean(challengeId);
+  const canUsePassword = user?.hasPassword !== false;
   const [loading, setLoading] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
-  const [hasBiometricKey, setHasBiometricKey] = useState(false);
   const [rateLimitTimeLeft, setRateLimitTimeLeft] = useState<number>(0);
 
   const formatTime = (seconds: number): string => {
@@ -120,164 +128,122 @@ export default function SessionLockScreen() {
     );
   }, [shakeOffset]);
 
-  // Check biometric support
   useEffect(() => {
-    (async () => {
-      const hasHardware = await LocalAuthentication.hasHardwareAsync();
-      const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-      setIsBiometricSupported(hasHardware);
-      setIsBiometricEnrolled(isEnrolled);
-
-      // Check if biometric key is stored locally
-      const storedKey = await SecureStore.getItemAsync(
-        SECURE_STORE_KEYS.BIOMETRIC_KEY,
-        SECURE_STORE_OPTIONS
-      );
-      const hasKey = !!storedKey;
-      setHasBiometricKey(hasKey);
-
-      // Auto trigger biometric scan if enabled in profile, enrolled on device, and key exists
-      if (user?.biometricsEnabled && hasHardware && isEnrolled && hasKey) {
-        // Short delay to let the screen mount fully
-        const timer = setTimeout(() => {
-          handleBiometricScan();
-        }, 600);
-        return () => clearTimeout(timer);
-      }
-    })();
-  }, [user]);
-
-  const handleBiometricScan = async () => {
-    if (rateLimitTimeLeft > 0) return;
-    if (!user?.biometricsEnabled || !isBiometricSupported || !isBiometricEnrolled || !hasBiometricKey) {
-      return;
-    }
-
-    try {
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: "Authenticate to unlock Vestro",
-        fallbackLabel: "Use Password",
-        disableDeviceFallback: false,
-      });
-
-      if (result.success) {
-        setLoading(true);
+    let active = true;
+    let check = 0;
+    const checkBiometrics = async () => {
+      const currentCheck = ++check;
+      let available = false;
+      if (user?.biometricsEnabled) {
         try {
-          if (await biometricUnlock()) toast.show("Welcome back!", "success");
-        } catch (err: any) {
-          console.error("Biometric unlock store error:", err);
-          if (err.status === 429) {
-            const expiresAt = Date.now() + 15 * 60 * 1000;
-            await SecureStore.setItemAsync(
-              SECURE_STORE_KEYS.RATE_LIMIT_EXPIRES_AT,
-              expiresAt.toString(),
-              SECURE_STORE_OPTIONS
-            ).catch((e) => console.error("Error storing rate limit:", e));
-            setRateLimitTimeLeft(900);
-          } else {
-            toast.show(err.message || "Invalid biometric key", "error");
-            triggerErrorEffects();
-          }
-        } finally {
-          setLoading(false);
-        }
-      } else {
-        if (result.error !== "user_cancel" && result.error !== "app_cancel") {
-          toast.show("Biometric authentication failed", "warning");
-          try {
-            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          } catch (e) {}
+          const [hasHardware, enrolled, key] = await Promise.all([
+            LocalAuthentication.hasHardwareAsync(),
+            LocalAuthentication.isEnrolledAsync(),
+            SecureStore.getItemAsync(SECURE_STORE_KEYS.BIOMETRIC_KEY, SECURE_STORE_OPTIONS),
+          ]);
+          available = hasHardware && enrolled && Boolean(key);
+        } catch {
+          // Password and Google remain available if the biometric check fails.
         }
       }
-    } catch (error) {
-      console.error("Biometrics local authentication error:", error);
+      if (active && check === currentCheck) setBiometricsAvailable(available);
+    };
+
+    void checkBiometrics();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void checkBiometrics();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [user?.id, user?.biometricsEnabled]);
+
+  const handleUnlock = useCallback(async (method: "password" | "google" | "authenticator" | "biometrics") => {
+    if (!user || rateLimitTimeLeft > 0 || isSubmittingRef.current) return;
+    const isCurrentLock = () => {
+      const state = useAuthStore.getState();
+      return mounted.current && state.isSessionLocked && state.user?.id === user.id && state.accessToken === accessToken;
+    };
+    if (!isCurrentLock()) return;
+    if (method === "password" && !password) {
+      toast.show("Enter your Vestro password", "warning");
+      return;
     }
-  };
-
-  const handlePasswordUnlock = async () => {
-    if (rateLimitTimeLeft > 0) return;
-    if (!user?.email) return;
-    if (isSubmittingRef.current) return;
-    isSubmittingRef.current = true;
-
-    if (!password.trim()) {
-      toast.show("Password is required", "error");
-      triggerErrorEffects();
-      isSubmittingRef.current = false;
+    if (method === "authenticator" && (!challengeId || !/^\d{6}$/.test(twoFactorCode))) {
+      toast.show("Enter your 6-digit authenticator code", "warning");
       return;
     }
 
+    hasPrompted.current = true;
+    isSubmittingRef.current = true;
     setLoading(true);
     try {
-      if (requires2fa) {
-        if (twoFactorCode.length !== 6) {
-          toast.show("2FA code must be 6 digits", "error");
-          triggerErrorEffects();
-          setLoading(false);
-          isSubmittingRef.current = false;
-          return;
-        }
-
-        const response = await apiLoginWith2fa({
-          userId: user.id,
-          token: twoFactorCode,
+      if (method === "biometrics") {
+        if (!biometricsAvailable) return;
+        const result = await LocalAuthentication.authenticateAsync({
+          promptMessage: "Authenticate to unlock Vestro",
+          disableDeviceFallback: true,
         });
-
-        const { token, user: updatedUser } = response.data;
-        if (token) {
-          if (await completeSessionUnlock(token, updatedUser, accessToken)) {
-            toast.show("Unlocked successfully!", "success");
-          }
-        } else {
-          throw new Error("Invalid code");
+        if (result.success && isCurrentLock() && await biometricUnlock()) toast.show("Welcome back!", "success");
+        else if (!result.success && isCurrentLock() && !["user_cancel", "app_cancel", "system_cancel"].includes(result.error)) {
+          toast.show("Biometrics unavailable. Try another unlock method.", "warning");
         }
-      } else {
-        const response = await apiLogin({
-          email: user.email,
-          password: password,
-        });
-
-        const { token, user: updatedUser, requires2fa: req2fa } = response.data;
-
-        if (req2fa) {
-          try {
-            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          } catch (e) {}
-          setPassword("");
-          setTwoFactorCode("");
-          setRequires2fa(true);
-          toast.show("2FA verification required", "warning");
-        } else if (token) {
-          if (await completeSessionUnlock(token, updatedUser, accessToken)) {
-            toast.show("Welcome back!", "success");
-          }
-        }
+        return;
       }
-    } catch (err: any) {
-      console.error("Unlock failed:", err);
-      if (err.status === 429) {
+
+      let response;
+      if (method === "google") {
+        const supabaseToken = await verifyWithGoogle();
+        if (!supabaseToken || !isCurrentLock()) return;
+        response = await apiVerifySupabase({ supabaseToken, expectedUserId: user.id });
+      } else if (method === "authenticator") {
+        response = await apiLoginWith2fa({ challengeId, token: twoFactorCode });
+      } else {
+        response = await apiLogin({ email: user.email, password, expectedUserId: user.id });
+      }
+
+      if (!isCurrentLock()) return;
+      const { token, user: verifiedUser, requires2fa, challengeId: nextChallenge } = response.data;
+      if (requires2fa && nextChallenge && verifiedUser.id === user.id) {
+        setPassword("");
+        setTwoFactorCode("");
+        setChallengeId(nextChallenge);
+      } else if (token && await completeSessionUnlock(token, verifiedUser, accessToken)) {
+        toast.show("Welcome back!", "success");
+      }
+    } catch (error: any) {
+      if (!isCurrentLock()) return;
+      if (error.status === 429) {
         const expiresAt = Date.now() + 15 * 60 * 1000;
         await SecureStore.setItemAsync(
-          SECURE_STORE_KEYS.RATE_LIMIT_EXPIRES_AT,
-          expiresAt.toString(),
-          SECURE_STORE_OPTIONS
-        ).catch((e) => console.error("Error storing rate limit:", e));
-        setRateLimitTimeLeft(900);
+          SECURE_STORE_KEYS.RATE_LIMIT_EXPIRES_AT, expiresAt.toString(), SECURE_STORE_OPTIONS
+        ).catch(() => {});
+        if (isCurrentLock()) setRateLimitTimeLeft(900);
       } else {
-        toast.show(err.message || "Invalid credentials", "error");
+        if (method === "biometrics" && error.status === 401) setBiometricsAvailable(false);
+        if (method === "authenticator" && error.status === 409) setChallengeId("");
+        toast.show(error.message || "Could not unlock Vestro. Try again.", "error");
         triggerErrorEffects();
       }
     } finally {
-      setLoading(false);
       isSubmittingRef.current = false;
+      if (mounted.current) setLoading(false);
     }
-  };
+  }, [accessToken, biometricUnlock, biometricsAvailable, challengeId, completeSessionUnlock, password,
+    rateLimitTimeLeft, toast, triggerErrorEffects, twoFactorCode, user]);
+
+  useEffect(() => {
+    if (!biometricsAvailable || rateLimitTimeLeft > 0 || hasPrompted.current || challengeId) return;
+    const timer = setTimeout(() => void handleUnlock("biometrics"), 600);
+    return () => clearTimeout(timer);
+  }, [biometricsAvailable, challengeId, handleUnlock, rateLimitTimeLeft]);
 
   const handleLogout = async () => {
     await logout();
     setPassword("");
     setTwoFactorCode("");
-    setRequires2fa(false);
+    setChallengeId("");
     toast.show("Session disconnected", "info");
   };
 
@@ -329,9 +295,9 @@ export default function SessionLockScreen() {
           </Text>
 
           {/* Biometrics Option */}
-          {user?.biometricsEnabled && isBiometricSupported && isBiometricEnrolled && hasBiometricKey && !requires2fa && (
+          {biometricsAvailable && !requires2fa && (
             <TouchableOpacity
-              onPress={handleBiometricScan}
+              onPress={() => void handleUnlock("biometrics")}
               disabled={loading}
               className="w-full flex-row items-center justify-center border border-borderLight rounded-2xl py-4 bg-backgroundLight mb-4"
             >
@@ -344,16 +310,18 @@ export default function SessionLockScreen() {
 
           {/* Form Credentials */}
           <View className="w-full space-y-4">
-            {!requires2fa ? (
+            {!requires2fa ? canUsePassword && (
               <View key="password-field" className="w-full">
                 <Text className="text-textSecondary text-xs uppercase tracking-wider font-bold mb-2">
-                  Verify Password
+                  Vestro password
                 </Text>
                 <View className="flex-row items-center border border-border rounded-2xl px-4 bg-backgroundLight">
                   <TextInput
                     value={password}
                     onChangeText={setPassword}
-                    placeholder="Enter password to unlock"
+                    accessibilityLabel="Vestro password"
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
                     placeholderTextColor={Colors.textMuted}
                     secureTextEntry={!showPassword}
                     className="flex-1 py-3 text-textPrimary text-sm font-semibold"
@@ -367,14 +335,6 @@ export default function SessionLockScreen() {
                     )}
                   </TouchableOpacity>
                 </View>
-                {user?.biometricsEnabled && !hasBiometricKey && (
-                  <View className="flex-row items-start mt-3 border border-gray-100 rounded-2xl p-3 bg-gray-50 w-full">
-                    <ShieldAlert size={Sizes.iconExtraSmall} color={Colors.textSecondary} strokeWidth={2.5} className="mr-2 mt-0.5" />
-                    <Text className="text-textSecondary text-[10px] font-semibold flex-1 leading-normal">
-                      Biometrics is enabled on your account, but this device is not linked. Unlock with your password to link this device.
-                    </Text>
-                  </View>
-                )}
               </View>
             ) : (
               <View key="2fa-field" className="w-full">
@@ -395,16 +355,28 @@ export default function SessionLockScreen() {
               </View>
             )}
 
-            <TouchableOpacity
-              onPress={handlePasswordUnlock}
+            {(requires2fa || canUsePassword) && <TouchableOpacity
+              onPress={() => void handleUnlock(requires2fa ? "authenticator" : "password")}
               disabled={loading}
               className="bg-backgroundDark rounded-2xl py-4 items-center justify-center flex-row w-full mt-2"
             >
               <Text className="text-background font-bold text-xs uppercase tracking-wider mr-2">
-                {loading ? "Verifying..." : requires2fa ? "Verify & Unlock" : "Unlock App"}
+                {loading ? "Verifying..." : requires2fa ? "Verify & Unlock" : "Unlock with password"}
               </Text>
               {!loading && <ArrowRight size={Sizes.iconExtraSmall} color={Colors.background} strokeWidth={2.5} />}
-            </TouchableOpacity>
+            </TouchableOpacity>}
+            {requires2fa ? (
+              <TouchableOpacity onPress={() => { setChallengeId(""); setTwoFactorCode(""); }}
+                disabled={loading} className="items-center py-3">
+                <Text className="text-textSecondary text-xs font-bold">Choose another method</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity onPress={() => void handleUnlock("google")}
+                disabled={loading || rateLimitTimeLeft > 0}
+                className="w-full items-center justify-center border border-borderLight rounded-2xl py-4 mt-3">
+                <Text className="text-textPrimary text-xs font-bold">Continue with Google</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </Animated.View>
 

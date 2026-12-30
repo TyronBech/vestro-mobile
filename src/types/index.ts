@@ -8,6 +8,8 @@ export interface UserResponse {
   biometricsEnabled: boolean;
   panicModeEnabled: boolean;
   is2FAEnabled: boolean;
+  hasPassword?: boolean;
+  hasGoogleSignIn?: boolean;
   lastActiveAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -23,6 +25,8 @@ export interface ProfileResponse {
   biometricsEnabled: boolean;
   panicModeEnabled: boolean;
   is2FAEnabled: boolean;
+  hasPassword?: boolean;
+  hasGoogleSignIn?: boolean;
   lastActiveAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -32,6 +36,7 @@ export interface AuthSuccessPayload {
   user: UserResponse;
   token: string;
   requires2fa?: boolean;
+  challengeId?: string;
 }
 
 export interface ApiResponse<T> {
@@ -41,7 +46,10 @@ export interface ApiResponse<T> {
 export interface LoginParams {
   email: string;
   password?: string;
+  expectedUserId?: string;
 }
+
+export type LoginResult = { requires2fa: boolean; user?: UserResponse | null; challengeId?: string };
 
 export interface SignupParams {
   email: string;
@@ -61,14 +69,15 @@ export interface AuthState {
   biometricUnlock: () => Promise<boolean>;
   completeSessionUnlock: (token: string, user: UserResponse, lockedToken: string | null) => Promise<boolean>;
   initialize: () => Promise<void>;
-  login: (params: LoginParams) => Promise<{ requires2fa: boolean; user?: UserResponse | null }>;
-  loginWith2fa: (params: { userId: string; token: string }) => Promise<void>;
+  login: (params: LoginParams) => Promise<LoginResult>;
+  loginWith2fa: (params: { challengeId: string; token: string }) => Promise<void>;
   signup: (params: SignupParams) => Promise<void>;
-  loginWithGoogle: (supabaseToken: string) => Promise<{ requires2fa: boolean; user?: UserResponse | null }>;
+  loginWithGoogle: (supabaseToken: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   forgotPassword: (email: string) => Promise<void>;
   resetPassword: (email: string, otp: string, newPassword: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
+  saveProfile: (user: UserResponse) => Promise<boolean>;
   clearError: () => void;
 
 }
